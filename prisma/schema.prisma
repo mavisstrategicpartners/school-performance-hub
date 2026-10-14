@@ -1,0 +1,301 @@
+// School Performance Hub — data model
+// Tenancy rule: every school-owned table carries schoolId. Approved exception:
+// User, Account, Verification, TwoFactor are global (Better Auth). The school
+// link lives on Membership; Session carries activeSchoolId.
+// Required tenant links use composite FKs (schoolId, id) so the database
+// rejects cross-school references. Optional links use simple FKs and are
+// checked in src/server/db/ (see docs/architecture.md, known limitations).
+// Nothing is hard-deleted: archive with archivedAt; FKs use onDelete: Restrict.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum SchoolType {
+  PUBLIC
+  PRIVATE
+}
+
+// Values match Better Auth member.role strings
+enum Role {
+  learner
+  parent
+  teacher
+  hod
+  principal
+  admin
+}
+
+enum MembershipStatus {
+  active
+  suspended
+}
+
+enum InvitationStatus {
+  pending
+  accepted
+  rejected
+  canceled
+}
+
+// ─── Identity ──────────────────────────────────────────────
+
+// School = Better Auth "organization" (renamed via plugin schema config)
+model School {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  type      SchoolType
+  timezone  String     @default("Africa/Johannesburg")
+  logo      String?
+  metadata  String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  memberships   Membership[]
+  invitations   Invitation[]
+  sessions      Session[]
+  grades        Grade[]
+  departments   Department[]
+  subjects      Subject[]
+  classes       Class[]
+  terms         Term[]
+  classSubjects ClassSubject[]
+}
+
+// GLOBAL (approved exception). School access is via Membership only.
+model User {
+  id               String   @id @default(cuid())
+  name             String
+  email            String   @unique
+  emailVerified    Boolean  @default(false)
+  image            String?
+  twoFactorEnabled Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  memberships     Membership[]
+  sessions        Session[]
+  accounts        Account[]
+  twoFactors      TwoFactor[]
+  invitationsSent Invitation[] @relation("Inviter")
+}
+
+// Better Auth "member": user + school + role
+model Membership {
+  id        String           @id @default(cuid())
+  schoolId  String
+  userId    String
+  role      Role
+  status    MembershipStatus @default(active)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  departmentsHeaded Department[]   @relation("DepartmentHod")
+  classesAsRegister Class[]        @relation("ClassRegisterTeacher")
+  classSubjects     ClassSubject[] @relation("ClassSubjectTeacher")
+
+  @@unique([schoolId, userId])
+  @@unique([schoolId, id])
+  @@index([userId])
+}
+
+model Session {
+  id             String   @id @default(cuid())
+  token          String   @unique
+  userId         String
+  // Better Auth activeOrganizationId; the data layer reads schoolId from here
+  activeSchoolId String?
+  expiresAt      DateTime
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeSchool School? @relation(fields: [activeSchoolId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+}
+
+model Invitation {
+  id        String           @id @default(cuid())
+  schoolId  String
+  email     String
+  role      Role
+  status    InvitationStatus @default(pending)
+  inviterId String
+  expiresAt DateTime
+  createdAt DateTime         @default(now())
+
+  school  School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  inviter User   @relation("Inviter", fields: [inviterId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, email])
+}
+
+// Better Auth internals — GLOBAL (credentials, tokens, MFA secrets).
+// To be reconciled against `@better-auth/cli generate` in week 2; generated schema wins.
+model Account {
+  id                    String    @id @default(cuid())
+  userId                String
+  accountId             String
+  providerId            String
+  password              String?
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model TwoFactor {
+  id          String @id @default(cuid())
+  userId      String
+  secret      String
+  backupCodes String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─── Structure ─────────────────────────────────────────────
+
+model Grade {
+  id         String    @id @default(cuid())
+  schoolId   String
+  name       String // "Grade 10", or a private-school label
+  sortOrder  Int
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  classes Class[]
+
+  @@unique([schoolId, name])
+  @@unique([schoolId, id])
+}
+
+model Department {
+  id              String    @id @default(cuid())
+  schoolId        String
+  name            String
+  // Optional → simple FK; same-school check enforced in src/server/db/
+  hodMembershipId String?
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  school   School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  hod      Membership? @relation("DepartmentHod", fields: [hodMembershipId], references: [id], onDelete: SetNull)
+  subjects Subject[]
+
+  @@unique([schoolId, name])
+  @@unique([schoolId, id])
+}
+
+model Subject {
+  id           String    @id @default(cuid())
+  schoolId     String
+  departmentId String
+  name         String
+  code         String?
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  school        School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  department    Department     @relation(fields: [schoolId, departmentId], references: [schoolId, id], onDelete: Restrict)
+  classSubjects ClassSubject[]
+
+  @@unique([schoolId, name])
+  @@unique([schoolId, id])
+}
+
+model Class {
+  id                          String    @id @default(cuid())
+  schoolId                    String
+  gradeId                     String
+  name                        String // "10A"
+  academicYear                Int
+  // Optional → simple FK; same-school check enforced in src/server/db/
+  registerTeacherMembershipId String?
+  archivedAt                  DateTime?
+  createdAt                   DateTime  @default(now())
+  updatedAt                   DateTime  @updatedAt
+
+  school          School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  grade           Grade          @relation(fields: [schoolId, gradeId], references: [schoolId, id], onDelete: Restrict)
+  registerTeacher Membership?    @relation("ClassRegisterTeacher", fields: [registerTeacherMembershipId], references: [id], onDelete: SetNull)
+  classSubjects   ClassSubject[]
+
+  @@unique([schoolId, academicYear, name])
+  @@unique([schoolId, id])
+}
+
+// class + subject + teacher
+model ClassSubject {
+  id                  String    @id @default(cuid())
+  schoolId            String
+  classId             String
+  subjectId           String
+  // null = unassigned during setup. Optional → simple FK; checked in src/server/db/
+  teacherMembershipId String?
+  archivedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  school  School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class   Class       @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: Restrict)
+  subject Subject     @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Restrict)
+  teacher Membership? @relation("ClassSubjectTeacher", fields: [teacherMembershipId], references: [id], onDelete: SetNull)
+
+  @@unique([classId, subjectId])
+  @@unique([schoolId, id])
+  @@index([schoolId, teacherMembershipId])
+}
+
+model Term {
+  id           String   @id @default(cuid())
+  schoolId     String
+  academicYear Int
+  number       Int // 1–4 (public); private schools may use 3
+  name         String
+  startDate    DateTime @db.Date
+  endDate      DateTime @db.Date
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, academicYear, number])
+  @@unique([schoolId, id])
+}

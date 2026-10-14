@@ -1,0 +1,41 @@
+# School Performance Hub
+
+Multi-tenant, role-based school performance platform. The MVP proves one accountability loop: a
+lesson is scheduled → delivered or flagged → verified by an HOD → acted on → visible to leadership.
+
+**Fictional data only.** No real learner or staff data until the POPIA impact assessment is signed off.
+
+- Plan: [docs/mvp-plan.md](docs/mvp-plan.md)
+- Architecture: [docs/architecture.md](docs/architecture.md)
+- Governance decisions: [docs/governance-decisions.md](docs/governance-decisions.md)
+- Role matrix: [docs/role-permission-matrix.md](docs/role-permission-matrix.md)
+
+## Local setup
+
+Requires Node.js 24 LTS, pnpm, and Docker Desktop.
+
+```bash
+cp .env.example .env
+pnpm install          # also runs prisma generate
+pnpm db:up            # start local Postgres in Docker
+pnpm db:deploy        # apply migrations
+pnpm dev              # http://localhost:3000
+```
+
+## Scripts
+
+| Script                         | What it does                                                           |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| `pnpm dev`                     | Run the app locally                                                    |
+| `pnpm lint`                    | ESLint (includes the "no direct Prisma outside `src/server/db/`" rule) |
+| `pnpm typecheck`               | TypeScript, strict                                                     |
+| `pnpm format` / `format:check` | Prettier                                                               |
+| `pnpm db:up` / `db:down`       | Start / stop local Postgres                                            |
+| `pnpm db:migrate`              | Create and apply a new migration (dev)                                 |
+| `pnpm db:deploy`               | Apply existing migrations                                              |
+| `pnpm db:studio`               | Browse the database                                                    |
+
+## Workflow
+
+`main` is always deployable. One branch per task (`feat/...`, `fix/...`), open a PR, CI must pass,
+then merge. Commit messages use `feat:`, `fix:`, `chore:`. A release is tagged every Friday.

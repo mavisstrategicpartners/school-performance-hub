@@ -1,0 +1,22 @@
+# Local development database only. Fictional data only — never load real learner or staff data here.
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: sph-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sph
+      POSTGRES_PASSWORD: sph_local_dev
+      POSTGRES_DB: school_performance_hub
+    ports:
+      - "5432:5432"
+    volumes:
+      - sph-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sph -d school_performance_hub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sph-pgdata:
