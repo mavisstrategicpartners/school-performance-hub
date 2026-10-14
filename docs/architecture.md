@@ -72,13 +72,39 @@ approval and export. From week 3 onward, a write path without an audit call is n
 2. **Better Auth tables are a hand-written draft.** In week 2 they are reconciled against
    `@better-auth/cli generate` before any auth code ships; the generated schema wins, via a
    follow-up migration.
-3. **Learner login without email.** Learners use a school-issued username (Better Auth username
-   plugin). Better Auth's `User.email` is required and unique, so week 2 must decide how
-   username-only learners are stored (e.g. a non-deliverable placeholder address that is never
-   emailed). Flagged for week 2; not yet solved.
-4. **`Membership.role` is a Postgres enum.** Better Auth can store several comma-separated roles
+3. **`Membership.role` is a Postgres enum.** Better Auth can store several comma-separated roles
    in one member row; the MVP uses exactly one role per membership, so the enum is kept. Revisit if
    multi-role memberships are needed after the MVP.
+
+## Learner login (decision G-09)
+
+Learners log in with a school-issued username and password (Better Auth username plugin). Because
+Better Auth requires a unique email on every user, learner accounts get a synthetic address:
+
+```text
+{username}@learners.{school-slug}.internal
+```
+
+- `.internal` is reserved for private use and never resolves, so mail to it cannot be delivered.
+- The email-sending wrapper (week 2, Resend) must refuse any address ending in `.internal`, so
+  password-reset and notice emails are never attempted for learners. Learner password resets go
+  through the school admin.
+- The synthetic address is never shown in the UI and can be replaced by a real one later.
+- Usernames are unique per school; the school slug in the address keeps them globally unique.
+
+## Environment (decision G-10)
+
+Development is fully local: no Git hosting, no Vercel, no Neon. Local Docker Postgres
+(`docker-compose.yml`) is the only database.
+
+- **Merge gate:** `pnpm verify` (Prisma validate, lint, format check, type-check, unit tests,
+  production build) must pass before any merge to `main`. `.github/workflows/ci.yml` stays in the
+  repo for when a remote is added, but it is not the gate today.
+- **Branches:** work on `feat/…`, `fix/…`, `chore/…` branches; merge locally with
+  `git merge --no-ff`; tag a release every Friday.
+- **Backups:** `pnpm db:backup` writes a `pg_dump` to `backups/` (git-ignored). Run it before each
+  merge to `main`.
+- Moving to a cloud host for the pilot is a deliberate later step, not a running concern.
 
 ## Local setup
 

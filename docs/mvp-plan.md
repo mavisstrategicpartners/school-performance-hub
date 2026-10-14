@@ -5,6 +5,10 @@ Oct 13, 2026 · Minathi Shezi
 > Transcribed from `School Performance Hub — MVP Development Plan.pdf`. This is the working plan.
 > Decisions made after the PDF are recorded in [governance-decisions.md](governance-decisions.md)
 > and [architecture.md](architecture.md).
+>
+> **Change, 14 Oct 2026 (G-10):** development is fully local. There is no GitHub, Vercel or Neon for
+> now; local Docker Postgres is the only database, and `pnpm verify` replaces CI as the merge gate.
+> Week 1's "deploy to Vercel + Neon" item becomes "migration proven on local Postgres, tagged v0.1".
 
 ## Overview
 
