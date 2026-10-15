@@ -9,20 +9,36 @@ One Next.js app (App Router, TypeScript strict) and one PostgreSQL database, acc
 Prisma 7 with the `pg` driver adapter. No separate services.
 
 ```text
-prisma/            schema.prisma, migrations/, seed.ts (week 3)
+prisma/              schema.prisma, migrations/, seed.ts (week 3)
+scripts/             bootstrap-school.mts (fictional school + first admin), db-backup.mjs
 src/
-  app/             routes, grouped by role: (teacher) (hod) (principal) (parent) (learner) (admin)
-  components/ui/   shadcn/ui
-  generated/prisma Prisma client output (generated, not committed)
+  app/(auth)/        login, logout, forgot-password, reset-password, accept-invite/[token], select-school
+  app/(admin)/admin/ School Admin screens: people, structure, teaching, audit log
+  app/api/auth/      Better Auth HTTP handler (allowlisted endpoints only)
+  proxy.ts           optimistic "has a session cookie" redirect; not a security boundary
+  components/        shared UI; shadcn/ui in components/ui
+  generated/prisma   Prisma client output (generated, not committed)
   server/
-    auth/          Better Auth config, permissions.ts            (week 2)
-    db/            tenant-scoped data access; client.ts is the only raw Prisma client
-    services/      pacing, relief, risk, escalation              (weeks 4–8)
-    audit.ts       one function every write calls                (week 3)
-  lib/             Zod schemas, date helpers, constants
-tests/unit, tests/e2e
-docker-compose.yml local Postgres
+    auth/            Better Auth config, session helper, flows, permissions.ts, guards
+    db/              tenant-scoped data access; client.ts is the only raw Prisma client
+    email/           sendEmail: Mailpit (SMTP) locally, Resend when RESEND_API_KEY is set
+    services/        pacing, relief, risk, escalation              (weeks 4–8)
+    audit.ts         one function every write calls
+  lib/               roles, Zod input schemas, utils
+tests/unit, tests/integration (Vitest, real Postgres), tests/e2e (Playwright)
+docker-compose.yml   local Postgres + Mailpit
 ```
+
+## Request flow
+
+1. A page or server action calls `getSessionContext()` (`src/server/auth/session.ts`), which
+   returns `{ user, activeSchoolId, role, membershipId }`. Nothing else reads Better Auth directly
+   (ESLint enforces this for `src/app`, `src/components` and `src/lib`).
+2. It calls a function in `src/server/db/<aggregate>.ts`, always passing the session.
+3. That function calls `tenant(session)` → `requireActiveSchool()` (throws `ACTIVE_SCHOOL_REQUIRED`
+   if no school is active), then `authorize(session, action, resource)` → `can()`.
+4. Writes run in one `prisma.$transaction` that also calls `audit(..., tx)`, so the audit row
+   commits or rolls back with the write.
 
 ## Tenancy
 
@@ -37,9 +53,13 @@ docker-compose.yml local Postgres
   `(schoolId, parentId) → Parent(schoolId, id)`. Postgres itself rejects, for example, a `Class`
   pointing at another school's `Grade`.
 - **Application-level separation for every query.** All database access goes through
-  `src/server/db/`, which injects `where: { schoolId }` from the session (week 2). An ESLint rule
-  (`no-restricted-imports` in `eslint.config.mjs`) fails the build if anything outside
-  `src/server/db/` imports the Prisma client.
+  `src/server/db/`, which injects `where: { schoolId }` from the session. Callers cannot pass a
+  school id. An ESLint rule (`no-restricted-imports` in `eslint.config.mjs`) fails the build if
+  anything outside `src/server/db/` imports the Prisma client. Cross-tenant tests cover 10
+  aggregates (`tests/integration/data-layer.test.ts`).
+- **Explicit pre-tenant exceptions** (no active school yet): resolving the session's membership,
+  listing the signed-in user's own schools, reading an invitation by its emailed token, accepting
+  it, and bootstrapping a school. Each takes its school from the record, never from user input.
 - **Archive, don't delete.** School-owned rows use `archivedAt`; foreign keys use
   `onDelete: Restrict` so history and the audit trail can't be removed by accident.
 
@@ -50,14 +70,51 @@ docker-compose.yml local Postgres
   a parent their linked children (`GuardianLink`, week 3).
 - One membership per person per school. An HOD or Principal who also teaches gets teacher rights
   through their `ClassSubject` assignments, not a second role.
-- All rules live in `src/server/auth/permissions.ts` as `can(user, action, resource)`, unit-tested
-  per role before any screen uses them (week 2). The approved matrix is
-  [role-permission-matrix.md](role-permission-matrix.md).
+- All rules live in `src/server/auth/permissions.ts` as `can(actor, action, resource)`: same school
+  first, then role plus relationship, deny by default. 177 table-driven tests cover all six roles.
+  The approved matrix is [role-permission-matrix.md](role-permission-matrix.md).
+- `src/server/db/actor.ts` builds the actor (departments headed, classes taught) and `authorize()`
+  throws `FORBIDDEN` when `can()` says no. Every data-layer function authorizes itself; pages and
+  actions do not have to remember to.
+- Roles are exactly the `Role` enum values (`learner`, `parent`, `teacher`, `hod`, `principal`,
+  `admin`); "Teacher", "School Admin" etc. are display labels (`src/lib/roles.ts`). Better Auth's
+  default `member` / `owner` roles are never used (G-13).
+
+## Authentication (Better Auth 1.7.7)
+
+- Plugins: email/password, `username` (learners), `organization` (School = organization,
+  Membership = member). Two-factor is stubbed (`src/server/auth/two-factor.ts`), not registered.
+- **No public sign-up, enforced twice.** A `databaseHooks.user.create.before` hook refuses every
+  user creation outside `withUserCreationAllowed()`, which only invitation acceptance and the
+  bootstrap script use. And only an allowlist of Better Auth endpoints is reachable over HTTP
+  (`/api/auth/*`): sign-in, sign-out, get-session, password reset. Everything else returns 404.
+- Better Auth's organization roles grant nothing; all school changes go through the data layer.
+- Invitations are created by the data layer (one audited write) and accepted by token at
+  `/accept-invite/[token]`; the token is single-use and expires after 7 days.
 
 ## Audit log
 
-`src/server/audit.ts` (week 3) records who, what, when, and before/after for every create, update,
-approval and export. From week 3 onward, a write path without an audit call is not done.
+`src/server/audit.ts` records who, what, when, and before/after (credentials redacted) for every
+create, update, approval and export, inside the same transaction as the write. Tests prove exactly
+one correct row for each of 24 write paths (`tests/integration/audit.test.ts`). Rows are read only
+through `listAuditLog`, which is tenant-scoped and limited to Principal and School Admin.
+
+Actors: the session user; a signed-in user before they have an active school (accepting an
+invitation, switching school); or `system` (bootstrap). Session sign-in/sign-out and password
+resets are user-global auth events and are not written to a school's audit log.
+
+## Email (decision G-12)
+
+`sendEmail()` uses Resend when `RESEND_API_KEY` is set, otherwise SMTP to the local Mailpit
+container (inbox at http://localhost:8025). It never sends to `.internal` addresses (G-09).
+
+## Tests
+
+- `pnpm test`: Vitest unit + integration tests. Integration tests use the `sph_test` database in
+  the local Docker Postgres (created, migrated and emptied at the start of each run) and Mailpit.
+- `pnpm test:e2e`: Playwright against a production build on port 3100, phone-sized viewport,
+  same test database. Not part of `pnpm verify` (it takes about 2 minutes); run it before merging
+  to `main`.
 
 ## Known limitations
 
@@ -67,7 +124,8 @@ approval and export. From week 3 onward, a write path without an audit call is n
    - `Class.registerTeacherMembershipId`
    - `ClassSubject.teacherMembershipId`
 
-   The same-school check for them is enforced in `src/server/db/`, with a test (week 2).
+   The same-school (and role) check for them is `assertSchoolMember()` in
+   `src/server/db/links.ts`, tested in `tests/integration/data-layer.test.ts`.
 
 2. **`Membership.role` is a Postgres enum.** Better Auth can store several comma-separated roles
    in one member row; the MVP uses exactly one role per membership, so the enum is kept. Revisit if
@@ -88,12 +146,14 @@ decisions are in `better-auth-schema.diff.txt`. Where we deliberately differ fro
 
 **`Session.activeSchoolId` is nullable on purpose.** Better Auth creates the session at sign-in,
 before any school is chosen; users may have no membership yet, or memberships in two schools.
-Tenant safety is enforced in the data layer instead of the schema. Week 2 must deliver:
+Tenant safety is enforced in the data layer instead of the schema. Delivered in week 2:
 
-1. Every school-scoped query in `src/server/db/` refuses to run when `activeSchoolId` is null.
-2. Every school-scoped server action checks `activeSchoolId` is set before touching tenant data.
-3. A unit test proving a school-scoped call throws when `activeSchoolId` is null.
-4. A unit test proving a session with `activeSchoolId` = School B cannot read School A rows.
+1. Every school-scoped query in `src/server/db/` refuses to run when `activeSchoolId` is null
+   (`tenant()` → `requireActiveSchool()`).
+2. Every school-scoped server action goes through those functions, so it hits the same guard.
+3. Tests: a school-scoped call throws `ACTIVE_SCHOOL_REQUIRED` with a null `activeSchoolId`, for
+   every data-layer aggregate (`tests/integration/data-layer.test.ts`, `tenant-guard.test.ts`).
+4. Tests: a session with `activeSchoolId` = School B cannot read or write School A rows.
 
 `Account` stays global: it holds credentials, not tenant data, and Better Auth looks accounts up by
 (user, provider) with no school context.

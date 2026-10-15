@@ -18,5 +18,15 @@ services:
       timeout: 5s
       retries: 10
 
+  # Local mail catcher. All dev/test email lands here; inbox UI at http://localhost:8025.
+  # Resend is used only when RESEND_API_KEY is set (decision G-12).
+  mail:
+    image: axllent/mailpit:v1.27.11
+    container_name: sph-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025" # SMTP
+      - "8025:8025" # web UI + API
+
 volumes:
   sph-pgdata:
