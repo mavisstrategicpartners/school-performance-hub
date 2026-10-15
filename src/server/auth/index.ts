@@ -9,6 +9,7 @@ import { authDatabase } from "@/server/db/authAdapter";
 import { sendEmail } from "@/server/email";
 
 import { ac, roles } from "./access";
+import { offerResetLink } from "./resetLinkCapture";
 import { isUserCreationAllowed } from "./userCreation";
 
 // Better Auth endpoints reachable over HTTP (/api/auth/*). Everything else, including sign-up and
@@ -42,6 +43,8 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
     resetPasswordTokenExpiresIn: 60 * 60,
     sendResetPassword: async ({ user, url }) => {
+      // The first-system-admin bootstrap prints the link instead of emailing it.
+      if (offerResetLink(url)) return;
       // Learners have synthetic .internal addresses; sendEmail drops those (G-09).
       await sendEmail({
         to: user.email,

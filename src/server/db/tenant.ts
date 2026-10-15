@@ -16,6 +16,17 @@ export class ForbiddenError extends Error {
   }
 }
 
+// Support mode is read-only (G-21). Raised by authorize(), the auth flows and audit().
+export class SupportReadOnlyError extends ForbiddenError {
+  constructor() {
+    super("support mode is read-only. Exit support mode to make changes");
+  }
+}
+
+export function assertNotInSupport(session: Pick<SessionContext, "support"> | null | undefined) {
+  if (session?.support) throw new SupportReadOnlyError();
+}
+
 export class NotFoundError extends Error {
   constructor(what: string) {
     super(`NOT_FOUND: ${what}`);

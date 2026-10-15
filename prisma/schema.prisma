@@ -43,6 +43,23 @@ enum InvitationStatus {
   canceled
 }
 
+enum SchoolStatus {
+  active
+  suspended
+}
+
+enum InvitationKind {
+  school
+  system_admin
+}
+
+enum IntegrationStatus {
+  proposed
+  approved
+  unavailable
+  pending
+}
+
 // Monday–Friday week. Day-cycle timetables (6- or 7-day cycles) are later work (see docs).
 enum Weekday {
   MONDAY
@@ -56,15 +73,19 @@ enum Weekday {
 
 // School = Better Auth "organization" (renamed via plugin schema config)
 model School {
-  id        String     @id @default(cuid())
-  name      String
-  slug      String     @unique
-  type      SchoolType
-  timezone  String     @default("Africa/Johannesburg")
-  logo      String?
-  metadata  String?
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  id          String       @id @default(cuid())
+  name        String
+  slug        String       @unique
+  type        SchoolType
+  timezone    String       @default("Africa/Johannesburg")
+  logo        String?
+  metadata    String?
+  // Lifecycle (system admin). A suspended or archived school can't be entered by its members.
+  status      SchoolStatus @default(active)
+  suspendedAt DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   memberships   Membership[]
   invitations   Invitation[]
@@ -80,6 +101,7 @@ model School {
   slots         TimetableSlot[]
   learners      LearnerProfile[]
   guardianLinks GuardianLink[]
+  supportAccess SupportAccessSession[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -95,6 +117,9 @@ model User {
   username         String?  @unique
   displayUsername  String?
   twoFactorEnabled Boolean? @default(false)
+  // Platform-wide system administrator (G-22). Not a Role: it carries no school membership.
+  // Set only by `pnpm system:add-admin` (first one) or by accepting a system-admin invitation.
+  isSystemAdmin    Boolean  @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -102,8 +127,9 @@ model User {
   sessions        Session[]
   accounts        Account[]
   twoFactors      TwoFactor[]
-  invitationsSent Invitation[] @relation("Inviter")
+  invitationsSent Invitation[]           @relation("Inviter")
   auditLogs       AuditLog[]
+  supportAccess   SupportAccessSession[]
 }
 
 // Better Auth "member": user + school + role
@@ -149,9 +175,14 @@ model Session {
   @@index([userId])
 }
 
+// One table, two kinds (G-26). A CHECK constraint in the migration enforces:
+//   kind school        → schoolId and role set
+//   kind system_admin  → schoolId and role both null
+// Every school-scoped read filters kind = school.
 model Invitation {
   id        String           @id @default(cuid())
-  schoolId  String
+  kind      InvitationKind   @default(school)
+  schoolId  String?
   email     String
   role      Role?
   status    InvitationStatus @default(pending)
@@ -159,8 +190,8 @@ model Invitation {
   expiresAt DateTime
   createdAt DateTime         @default(now())
 
-  school  School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  inviter User   @relation("Inviter", fields: [inviterId], references: [id], onDelete: Restrict)
+  school  School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  inviter User    @relation("Inviter", fields: [inviterId], references: [id], onDelete: Restrict)
 
   @@index([schoolId, email])
   @@index([email])
@@ -217,9 +248,13 @@ model TwoFactor {
 // ─── Governance ────────────────────────────────────────────
 
 // Append-only. Written only by src/server/audit.ts, inside the same transaction as the write it records.
+// scope "school": a school's own activity (schoolId required). scope "platform": system-admin
+// activity (G-27); schoolId is the school acted on, or null when none. A CHECK constraint in the
+// migration enforces scope ∈ {school, platform} and schoolId NOT NULL for school rows.
 model AuditLog {
   id           String   @id @default(cuid())
-  schoolId     String
+  schoolId     String?
+  scope        String   @default("school")
   // null only for system actions (e.g. bootstrapping a school before its first user exists)
   actorUserId  String?
   action       String // e.g. "grade.create", "invitation.accept", "session.school_switch"
@@ -230,12 +265,53 @@ model AuditLog {
   meta         Json?
   createdAt    DateTime @default(now())
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  actor  User?  @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  actor  User?   @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
 
   @@unique([schoolId, id])
   @@index([schoolId, createdAt])
   @@index([schoolId, resourceType, resourceId])
+  @@index([scope, createdAt])
+}
+
+// ─── Platform (system admin) ───────────────────────────────
+// Platform tables are not school-owned; they belong to system administration (G-21).
+
+// Elevated, time-boxed, read-only access to ONE school (G-21). The migration adds:
+//  - a partial unique index: one open (endedAt IS NULL) session per system admin
+//  - a CHECK: 0 < expiresAt − startedAt ≤ 120 minutes
+model SupportAccessSession {
+  id            String    @id @default(cuid())
+  systemAdminId String
+  schoolId      String
+  reason        String
+  startedAt     DateTime  @default(now())
+  expiresAt     DateTime
+  endedAt       DateTime?
+  endReason     String? // "manual" | "expired"
+
+  systemAdmin User   @relation(fields: [systemAdminId], references: [id], onDelete: Restrict)
+  school      School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@index([systemAdminId, startedAt])
+  @@index([schoolId, startedAt])
+}
+
+// Informational register only (G-25). No connector, credential or sync exists for any row.
+// Archived, never deleted. The migration adds a partial unique index: one ACTIVE row per name.
+model Integration {
+  id                String            @id @default(cuid())
+  name              String
+  category          String
+  status            IntegrationStatus @default(proposed)
+  approvalReference String?
+  ownerContact      String?
+  notes             String?
+  archivedAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([archivedAt, name])
 }
 
 // ─── Structure ─────────────────────────────────────────────

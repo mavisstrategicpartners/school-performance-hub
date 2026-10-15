@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 
 import type { Role } from "@/lib/roles";
 import { loadActor } from "@/server/db/actor";
+import { recordSupportView } from "@/server/db/supportAccess";
 
 import { can } from "./permissions";
 import { getSessionContext } from "./session";
@@ -26,6 +27,18 @@ export async function requireSchoolAdmin(): Promise<SessionContext> {
   if (!session) redirect("/login?next=/admin");
   if (!session.activeSchoolId || !session.membershipId) redirect("/select-school");
   const actor = await loadActor(session);
-  if (!can(actor, "update", { type: "school", schoolId: actor.schoolId })) redirect("/forbidden");
+  if (!can(actor, "update", { type: "school", schoolId: session.activeSchoolId }))
+    redirect("/forbidden");
+  return session;
+}
+
+// Route guard for the (system) screens: signed in and a system administrator (G-22). Everyone
+// else, School Admins included, gets 403. While support mode is active, every guarded page view
+// writes one support_view audit row (G-21), so pass the page's path.
+export async function requireSystemAdmin(path: string): Promise<SessionContext> {
+  const session = await getSessionContext();
+  if (!session) redirect(`/login?next=${encodeURIComponent(path)}`);
+  if (!session.user.isSystemAdmin) redirect("/forbidden");
+  await recordSupportView(session, path);
   return session;
 }

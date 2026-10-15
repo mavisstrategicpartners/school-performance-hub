@@ -41,6 +41,57 @@ account uses the dev-only password **`Seed-Fictional-2027!`**:
 | Teachers     | `teacher01@fictional-seed.test` … `teacher16@fictional-seed.test` (13–16 have no lessons) |
 | Parents      | `parent001@fictional-seed.test` … `parent120@fictional-seed.test`                         |
 | Learners     | username `fsh0001` … `fsh0150`                                                            |
+| System admin | `platform@fictional.test` (dev seed only; see below)                                      |
+
+The seed also adds three example integrations register rows (SA-SAMS, d6 Connect, Snapplify).
+Nothing connects to them.
+
+## System administrators
+
+A system administrator creates and supports schools (G-21). It's a flag on the user
+(`User.isSystemAdmin`, G-22), not a school role, and it never gives routine access to a school's
+content. Reading a school's records needs a support session at `/system/support`. A session covers
+one school, lasts at most 120 minutes, is read-only, and every page view is audited.
+
+### The first system administrator: bootstrap only
+
+`pnpm system:add-admin <email>` is the **only** way to create the first system administrator
+(G-23). There is no in-app path.
+
+```bash
+pnpm system:add-admin ops@fictional.test --name "Fictional Ops"
+```
+
+- It refuses if **any** system administrator already exists, and points you to the in-app invite at
+  `/system/admins`.
+- It creates the user if missing, sets the flag, and writes one platform audit row
+  (`scope = platform`, `schoolId = null`, `action = system_admin_create`, `meta.bootstrap = true`).
+- It prints a one-time set-password link (a password-reset link, valid for 1 hour). Open it to
+  choose a password, then sign in. You land on `/system`.
+
+Further system administrators are invited by an existing one at `/system/admins`. Nobody can revoke
+their own access, so the platform always keeps at least one.
+
+The dev seed's `platform@fictional.test` is created directly by `pnpm db:seed`, for local
+development only. It doesn't go through this script, and the seed never runs against the test or
+production database.
+
+### Privileged recovery
+
+If every system administrator is lost (for example, the last one leaves without inviting a
+successor), the bootstrap script will still refuse, because a flagged user exists. Recovery is a
+deliberate manual database operation, not an app feature:
+
+1. Two people agree it is needed and record why (ticket or written note).
+2. Take a backup first: `pnpm db:backup`.
+3. On the database, revoke the departed account's flag, then confirm none remain:
+   `UPDATE "User" SET "isSystemAdmin" = false WHERE email = '<departed admin>';`
+   `SELECT count(*) FROM "User" WHERE "isSystemAdmin";` → `0`
+4. Insert one platform audit row recording the recovery (`scope = 'platform'`, `schoolId` null,
+   `action = 'system_admin_recovery'`, with the reason and both people in `meta`).
+5. Run `pnpm system:add-admin <new email>`, which writes its own audited `system_admin_create` row.
+
+Nothing else in the app can grant the flag, so this path stays visible in the audit log.
 
 ## Scripts
 
@@ -54,6 +105,7 @@ account uses the dev-only password **`Seed-Fictional-2027!`**:
 | `pnpm test`                    | Vitest unit + integration tests (needs `pnpm db:up`; uses database `sph_test`) |
 | `pnpm test:e2e`                | Playwright end-to-end tests (production build, phone viewport)                 |
 | `pnpm bootstrap:school`        | Create a fictional school and its first School Admin                           |
+| `pnpm system:add-admin`        | Create the **first** system administrator (refuses if one exists)              |
 | `pnpm format` / `format:check` | Prettier                                                                       |
 | `pnpm db:up` / `db:down`       | Start / stop local Postgres and Mailpit                                        |
 | `pnpm db:migrate`              | Create and apply a new migration (dev)                                         |

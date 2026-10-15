@@ -4,7 +4,7 @@ import type { z } from "zod";
 
 import { learnerInput } from "@/lib/validation";
 import { audit } from "@/server/audit";
-import { type Actor, can } from "@/server/auth/permissions";
+import { type AnyActor, can } from "@/server/auth/permissions";
 import type { SessionContext } from "@/server/auth/types";
 
 import { authorize, learnerFacts, loadActor } from "./actor";
@@ -23,8 +23,8 @@ const learnerView = {
 } as const;
 
 // Whole-roster access (manage people): School Admin and Principal.
-const canSeeRoster = (actor: Actor) =>
-  can(actor, "read", { type: "user", schoolId: actor.schoolId });
+const canSeeRoster = (actor: AnyActor, schoolId: string) =>
+  can(actor, "read", { type: "user", schoolId });
 
 // Learners in the school, or in one class. Admin/Principal see everyone; a teacher or HOD sees a
 // class only if they may read learners in it (they teach it / their department teaches it).
@@ -32,7 +32,7 @@ const canSeeRoster = (actor: Actor) =>
 export async function listLearners(session: SessionContext, options: { classId?: string } = {}) {
   const { schoolId } = tenant(session);
   const actor = await loadActor(session);
-  if (!canSeeRoster(actor)) {
+  if (!canSeeRoster(actor, schoolId)) {
     if (!options.classId) throw new ForbiddenError("read learner list");
     const subjects = await prisma.classSubject.findMany({
       where: { schoolId, classId: options.classId, archivedAt: null },
@@ -61,7 +61,10 @@ export async function getLearnerProfile(session: SessionContext, id: string) {
   const facts = await learnerFacts(schoolId, id);
   if (!facts) throw new NotFoundError("learner");
   const actor = await loadActor(session);
-  if (!canSeeRoster(actor) && !can(actor, "read", { type: "learnerProfile", schoolId, ...facts })) {
+  if (
+    !canSeeRoster(actor, schoolId) &&
+    !can(actor, "read", { type: "learnerProfile", schoolId, ...facts })
+  ) {
     throw new ForbiddenError("read learnerProfile");
   }
   return prisma.learnerProfile.findFirstOrThrow({ where: { id, schoolId }, select: learnerView });

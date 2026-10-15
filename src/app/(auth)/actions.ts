@@ -8,6 +8,7 @@ import type { FormState } from "@/components/form-parts";
 import {
   AuthFlowError,
   acceptInviteAsNewUser,
+  completeSignIn,
   acceptInviteAsSignedInUser,
   requestPasswordReset,
   resetPassword,
@@ -28,6 +29,8 @@ const MESSAGES: Record<string, string> = {
   ACCOUNT_EXISTS_SIGN_IN_FIRST:
     "You already have an account. Sign in first, then open this link again.",
   INVITATION_FOR_ANOTHER_EMAIL: "This invitation was sent to a different email address.",
+  SCHOOL_SUSPENDED:
+    "Your school's account is suspended, so you can't sign in right now. Contact your school for help.",
 };
 
 function failure(error: unknown): FormState {
@@ -35,6 +38,9 @@ function failure(error: unknown): FormState {
     return { error: MESSAGES[error.code] ?? "Something went wrong." };
   if (error instanceof Error && error.message.startsWith("INVITATION_UNUSABLE")) {
     return { error: "This invitation can no longer be used." };
+  }
+  if (error instanceof Error && error.message.startsWith("FORBIDDEN: support mode")) {
+    return { error: "You're in support mode, which is read-only. Exit support mode first." };
   }
   throw error;
 }
@@ -51,16 +57,24 @@ const loginSchema = z.object({ identifier: z.string().trim().min(1), password: z
 export async function loginAction(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Enter your email or username and your password." };
+  let to: string;
   try {
-    await signIn(parsed.data.identifier, parsed.data.password, await headers());
+    const { headers: signedIn, userId } = await signIn(
+      parsed.data.identifier,
+      parsed.data.password,
+      await headers(),
+    );
+    ({ to } = await completeSignIn(userId, signedIn));
   } catch (error) {
     return failure(error);
   }
-  redirect(safeNext(formData.get("next")) ?? "/select-school");
+  // System admins land on /system; everyone else chooses a school, then "/" routes by role.
+  redirect(safeNext(formData.get("next")) ?? to);
 }
 
 export async function logoutAction(): Promise<void> {
-  await signOut(await headers());
+  const h = await headers();
+  await signOut(h, await getSessionContext(h));
   redirect("/login");
 }
 
@@ -138,6 +152,9 @@ export async function selectSchoolAction(_: FormState, formData: FormData): Prom
   try {
     await selectSchool(session, schoolId.data, h);
   } catch (error) {
+    if (error instanceof Error && error.message.startsWith("FORBIDDEN: support mode")) {
+      return { error: "You're in support mode, which is read-only. Exit support mode first." };
+    }
     if (error instanceof Error && error.message.startsWith("FORBIDDEN")) {
       return { error: "You are not a member of that school." };
     }

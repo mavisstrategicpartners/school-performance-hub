@@ -6,12 +6,41 @@
 //  1. A resource in another school is always denied.
 //  2. Access is role PLUS relationship (own classes, own department, linked children, own lessons).
 //  3. Anything not explicitly allowed below is denied.
+//
+// Role matrix v1.0 is authoritative for school-scoped permissions (the school actor below, which
+// this file leaves unchanged). Platform permissions (G-21–G-25) are a second actor kind,
+// PlatformActor, checked by canPlatform(): resources school | platform_audit | system_admin |
+// integration | support_access, plus support-mode reads of one school's content.
 
-import type { Role } from "@/lib/roles";
+import { type Role, SYSTEM_GRANTABLE_ROLES } from "@/lib/roles";
+import { isSupportActive } from "@/lib/support";
 
-export type Action = "read" | "create" | "update" | "verify" | "approve" | "export" | "respond";
+export type Action =
+  | "read"
+  | "create"
+  | "update"
+  | "verify"
+  | "approve"
+  | "export"
+  | "respond"
+  | "deactivate"
+  | "archive"
+  | "revoke"
+  | "delete";
+
+// A system administrator acting at platform level (G-22: a User flag, not a Role). `support` is the
+// open support session, if any (G-21); it only counts while now < expiresAt.
+export type PlatformActor = {
+  kind: "platform";
+  userId: string;
+  role: null;
+  isSystemAdmin: boolean;
+  support: { sessionId: string; schoolId: string; expiresAt: Date; endedAt: Date | null } | null;
+  now: Date;
+};
 
 export type Actor = {
+  kind?: "school";
   userId: string;
   schoolId: string;
   role: Role;
@@ -30,12 +59,15 @@ export type Actor = {
   linkedStaffMembershipIds: readonly string[];
 };
 
+export type AnyActor = Actor | PlatformActor;
+
 type InSchool = { schoolId: string };
 
-export type Resource = InSchool &
+export type SchoolResource = InSchool &
   (
     | { type: "school" }
-    | { type: "user" } // invitations, role assignment, deactivation
+    // invitations, role assignment, deactivation. `role`: the role being granted (platform invites).
+    | { type: "user"; role?: Role }
     | { type: "structure" } // grades, classes, subjects, departments, terms, class-subject links
     | { type: "timetable"; classId?: string }
     | { type: "curriculumTopic"; departmentId: string }
@@ -84,6 +116,16 @@ export type Resource = InSchool &
     | { type: "retentionSetting" }
   );
 
+// Platform-level resources: no school of their own.
+export type PlatformResource =
+  | { type: "school"; schoolId?: undefined } // the registry: list all schools, create one
+  | { type: "platform_audit" }
+  | { type: "system_admin"; targetUserId?: string }
+  | { type: "integration" }
+  | { type: "support_access"; systemAdminId?: string };
+
+export type Resource = SchoolResource | PlatformResource;
+
 const STAFF: readonly Role[] = ["teacher", "hod", "principal", "admin"];
 const TEACHING: readonly Role[] = ["teacher", "hod", "principal"];
 
@@ -92,9 +134,94 @@ const is = (actor: Actor, ...roles: Role[]) => roles.includes(actor.role);
 const headsDept = (actor: Actor, departmentId: string | undefined) =>
   actor.role === "hod" && departmentId !== undefined && actor.departmentIds.includes(departmentId);
 
-export function can(actor: Actor, action: Action, resource: Resource): boolean {
-  if (resource.schoolId !== actor.schoolId) return false;
+export function can(actor: AnyActor, action: Action, resource: Resource): boolean {
+  if (actor.kind === "platform") return canPlatform(actor, action, resource);
+  if (!("schoolId" in resource) || resource.schoolId !== actor.schoolId) return false;
+  return canInSchool(actor, action, resource as SchoolResource);
+}
 
+// ─── Platform (system administrator) ───────────────────────
+
+// School content a system admin may READ in support mode, inside the one school of the session.
+// Deliberately excluded even in support mode: missed-lesson reports (learner reporter identities,
+// G-01), learner risk, consent, staff status, relief, consultations, appointments, dashboards,
+// the school's own audit log and retention settings.
+const SUPPORT_READABLE = new Set<SchoolResource["type"]>([
+  "school",
+  "user",
+  "structure",
+  "timetable",
+  "curriculumTopic",
+  "lessonRecord",
+  "pacing",
+  "learnerProfile",
+  "referral",
+  "notice",
+  "message",
+]);
+
+const PLATFORM_SCHOOL_ACTIONS: readonly Action[] = [
+  "read",
+  "create",
+  "update",
+  "deactivate",
+  "archive",
+];
+const INTEGRATION_ACTIONS: readonly Action[] = ["read", "create", "update", "delete"];
+
+function canPlatform(actor: PlatformActor, action: Action, resource: Resource): boolean {
+  if (!actor.isSystemAdmin) return false;
+  const support = actor.support && isSupportActive(actor.support, actor.now) ? actor.support : null;
+  const leavingSupport = resource.type === "support_access" && action === "update";
+  // Support mode is read-only everywhere, platform included. The only write is leaving it.
+  if (support && action !== "read" && !leavingSupport) return false;
+
+  switch (resource.type) {
+    case "school":
+      // The registry (no schoolId) or any one school's metadata and lifecycle.
+      return PLATFORM_SCHOOL_ACTIONS.includes(action);
+
+    case "platform_audit":
+      return action === "read" || action === "export";
+
+    case "system_admin":
+      if (action === "create" || action === "read") return true;
+      // G-23: never yourself, so the platform always keeps the admin doing the revoking.
+      if (action === "revoke")
+        return !!resource.targetUserId && resource.targetUserId !== actor.userId;
+      return false;
+
+    case "integration":
+      return INTEGRATION_ACTIONS.includes(action);
+
+    case "support_access": {
+      const own = !resource.systemAdminId || resource.systemAdminId === actor.userId;
+      if (action === "read") return true;
+      return (action === "create" || action === "update") && own;
+    }
+
+    case "user":
+      // G-24: invite staff into any school; never parent or learner.
+      if (action === "create")
+        return (
+          !!resource.role && (SYSTEM_GRANTABLE_ROLES as readonly Role[]).includes(resource.role)
+        );
+      break;
+  }
+
+  // Everything else is school content: readable only in support mode, only in that school.
+  return (
+    action === "read" &&
+    !!support &&
+    "schoolId" in resource &&
+    resource.schoolId === support.schoolId &&
+    SUPPORT_READABLE.has(resource.type as SchoolResource["type"])
+  );
+}
+
+// ─── School members (role matrix v1.0) ─────────────────────
+
+function canInSchool(actor: Actor, action: Action, resource: SchoolResource): boolean {
   switch (resource.type) {
     case "school":
       if (action === "read") return is(actor, "principal", "admin");

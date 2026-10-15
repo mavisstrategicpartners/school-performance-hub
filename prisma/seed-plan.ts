@@ -238,3 +238,18 @@ export function buildSeedPlan() {
 }
 
 export type SeedPlan = ReturnType<typeof buildSeedPlan>;
+
+// ── Platform (dev only) ──
+// The dev seed's system administrator (G-23): created directly by the seed, never through
+// `pnpm system:add-admin` (that script is the only route on a real database).
+export const PLATFORM_ADMIN = {
+  name: "Fictional Platform Admin",
+  email: "platform@fictional.test",
+};
+
+// Example integrations register rows (G-25). Informational only: no connector exists for any.
+export const INTEGRATION_REGISTER = [
+  { name: "SA-SAMS", category: "Learner records", status: "pending" },
+  { name: "d6 Connect", category: "Communication", status: "proposed" },
+  { name: "Snapplify", category: "LTSM", status: "proposed" },
+] as const;

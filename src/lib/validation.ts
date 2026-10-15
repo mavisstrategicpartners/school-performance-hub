@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { ROLES } from "./roles";
+import { ROLES, SYSTEM_GRANTABLE_ROLES } from "./roles";
+import { SUPPORT_DEFAULT_MINUTES, SUPPORT_MAX_MINUTES, SUPPORT_MIN_REASON } from "./support";
 
 // Input schemas shared by forms (browser) and the data layer (server).
 
@@ -131,4 +132,58 @@ export const schoolSettingsInput = z.object({
   name: name.optional(),
   type: z.enum(["PUBLIC", "PRIVATE"]).optional(),
   timezone: z.string().trim().min(1).max(64).optional(),
+});
+
+// ─── Platform (system admin) ───────────────────────────────
+
+const email = z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address"));
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v ? v : null));
+
+// G-24: a system admin grants staff roles only. Parent and learner are rejected here.
+export const staffInvitationInput = z.object({
+  email,
+  role: z.enum(SYSTEM_GRANTABLE_ROLES, {
+    error: "A system administrator can invite School Admin, Principal, HOD or Teacher only.",
+  }),
+});
+
+export const systemAdminInvitationInput = z.object({ email });
+
+export const schoolCreateInput = z.object({
+  name: z.string().trim().min(3, "School name must be at least 3 characters").max(120),
+  type: z.enum(["PUBLIC", "PRIVATE"]),
+  firstAdminEmail: email.optional().or(z.literal("").transform(() => undefined)),
+});
+
+export const supportEntryInput = z.object({
+  schoolId: z.string().trim().min(1, "Choose the school you need to support"),
+  reason: z
+    .string()
+    .trim()
+    .min(SUPPORT_MIN_REASON, `Give a reason of at least ${SUPPORT_MIN_REASON} characters`)
+    .max(500),
+  durationMinutes: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(SUPPORT_MAX_MINUTES, `Support sessions last at most ${SUPPORT_MAX_MINUTES} minutes`)
+    .default(SUPPORT_DEFAULT_MINUTES),
+  confirmed: z.literal(true, { error: "Confirm that you understand reads are audited" }),
+});
+
+export const INTEGRATION_STATUSES = ["proposed", "approved", "unavailable", "pending"] as const;
+
+export const integrationInput = z.object({
+  name: z.string().trim().min(2).max(80),
+  category: z.string().trim().min(2).max(80),
+  status: z.enum(INTEGRATION_STATUSES),
+  approvalReference: optionalText(120),
+  ownerContact: optionalText(200),
+  notes: optionalText(1000),
 });

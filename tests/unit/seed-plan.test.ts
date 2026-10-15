@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { CLASSES, GRADES, PERIODS, SUBJECTS, buildSeedPlan } from "../../prisma/seed-plan";
+import {
+  CLASSES,
+  GRADES,
+  INTEGRATION_REGISTER,
+  PERIODS,
+  PLATFORM_ADMIN,
+  SUBJECTS,
+  buildSeedPlan,
+} from "../../prisma/seed-plan";
 
 const plan = buildSeedPlan();
 
@@ -69,5 +77,22 @@ describe("seed plan (fictional)", () => {
     const teaching = new Set(plan.slots.map((s) => s.teacherKey));
     const pool = plan.staff.filter((s) => s.role === "teacher" && !teaching.has(s.key));
     expect(pool.length).toBe(4);
+  });
+});
+
+describe("seed plan: platform (dev only)", () => {
+  it("still creates its own dev system admin, separate from the bootstrap script", () => {
+    expect(PLATFORM_ADMIN.email).toBe("platform@fictional.test");
+    expect(PLATFORM_ADMIN.email.endsWith(".test")).toBe(true);
+    const staffEmails = new Set(plan.staff.map((s) => s.email));
+    expect(staffEmails.has(PLATFORM_ADMIN.email)).toBe(false); // no school membership
+  });
+
+  it("plans the three example register rows, all pending or proposed", () => {
+    expect(INTEGRATION_REGISTER.map((i) => [i.name, i.category, i.status])).toEqual([
+      ["SA-SAMS", "Learner records", "pending"],
+      ["d6 Connect", "Communication", "proposed"],
+      ["Snapplify", "LTSM", "proposed"],
+    ]);
   });
 });

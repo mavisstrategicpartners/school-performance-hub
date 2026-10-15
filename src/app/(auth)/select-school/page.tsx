@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
@@ -13,9 +14,27 @@ export const metadata = { title: "Choose a school · School Performance Hub" };
 async function Schools() {
   const session = await getSessionContext();
   if (!session) redirect("/login");
+  if (session.support) {
+    return (
+      <p className="text-sm">
+        You’re in support mode for {session.support.schoolName}. Exit support mode before choosing
+        one of your own schools.{" "}
+        <Link href="/system/support" className="underline underline-offset-4">
+          Go to support mode
+        </Link>
+      </p>
+    );
+  }
   const schools = await listMySchools(session.user.id);
   if (schools.length === 0) {
-    return (
+    return session.user.isSystemAdmin ? (
+      <p className="text-sm">
+        You aren’t a member of any school.{" "}
+        <Link href="/system" className="underline underline-offset-4">
+          Go to system administration
+        </Link>
+      </p>
+    ) : (
       <p className="text-sm">
         Your account isn’t linked to a school yet. Ask your school admin for an invitation.
       </p>
