@@ -1,0 +1,301 @@
+// Seeds ONE fictional school into the local DEVELOPMENT database: `pnpm db:seed`.
+//
+// - Fictional only (prisma/seed-plan.ts). Never real learners or staff (POPIA).
+// - Creates what is missing and never deletes or updates anything: re-running changes nothing.
+// - Refuses to run against the test database (sph_test) or in production.
+// - Only touches the school it created itself (marked in School.metadata); refuses any other school
+//   that happens to use the same slug.
+// - Audit: one system row per record type with the number created this run (actorUserId null,
+//   meta.actorRole "system"). Per-row audit for ~700 bulk fixture rows would bury real activity;
+//   this is the documented bypass approved for the seed (week 3).
+import "dotenv/config";
+
+import { PrismaPg } from "@prisma/adapter-pg";
+import { hashPassword } from "better-auth/crypto";
+
+import { PrismaClient } from "../src/generated/prisma/client";
+
+import {
+  CLASSES,
+  DEPARTMENTS,
+  GRADES,
+  PERIODS,
+  SEED_MARKER,
+  SEED_SCHOOL,
+  SUBJECTS,
+  TERM,
+  buildSeedPlan,
+} from "./seed-plan";
+
+// Dev-only password for every seeded account (documented in README). Fictional accounts only.
+export const SEED_PASSWORD = "Seed-Fictional-2027!";
+
+const url = process.env.DATABASE_URL ?? "";
+if (!url) throw new Error("DATABASE_URL is not set.");
+if (/\/sph_test(\?|$)/.test(url)) {
+  console.error(
+    "Refusing to seed the test database (sph_test). The seed is for the dev database only.",
+  );
+  process.exit(1);
+}
+if (process.env.NODE_ENV === "production") {
+  console.error("Refusing to seed in production.");
+  process.exit(1);
+}
+
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+const plan = buildSeedPlan();
+const passwordHash = await hashPassword(SEED_PASSWORD);
+const created: Record<string, number> = {};
+
+const result = await prisma.$transaction(
+  async (tx) => {
+    // ── School (only our own) ──
+    let school = await tx.school.findUnique({ where: { slug: SEED_SCHOOL.slug } });
+    if (school && school.metadata !== SEED_MARKER) {
+      throw new Error(
+        `A school with slug "${SEED_SCHOOL.slug}" exists but was not created by the seed. Refusing to touch it.`,
+      );
+    }
+    if (!school) {
+      school = await tx.school.create({ data: { ...SEED_SCHOOL, metadata: SEED_MARKER } });
+      created.School = 1;
+    }
+    const schoolId = school.id;
+
+    // ── Users + credential accounts (global auth tables) ──
+    const people = [...plan.staff, ...plan.parents, ...plan.learnerPeople];
+    created.User = (
+      await tx.user.createMany({
+        data: people.map((p) => ({
+          name: p.name,
+          email: p.email,
+          emailVerified: true,
+          username: p.username ?? null,
+          displayUsername: p.username ?? null,
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+    const users = await tx.user.findMany({
+      where: { email: { in: people.map((p) => p.email) } },
+      select: { id: true, email: true },
+    });
+    const userId = new Map(users.map((u) => [u.email, u.id]));
+    const withAccount = new Set(
+      (
+        await tx.account.findMany({
+          where: { userId: { in: users.map((u) => u.id) }, providerId: "credential" },
+          select: { userId: true },
+        })
+      ).map((a) => a.userId),
+    );
+    created.Account = (
+      await tx.account.createMany({
+        data: users
+          .filter((u) => !withAccount.has(u.id))
+          .map((u) => ({
+            userId: u.id,
+            providerId: "credential",
+            accountId: u.id,
+            password: passwordHash,
+          })),
+      })
+    ).count;
+
+    // ── Memberships ──
+    created.Membership = (
+      await tx.membership.createMany({
+        data: people.map((p) => ({ schoolId, userId: userId.get(p.email)!, role: p.role })),
+        skipDuplicates: true,
+      })
+    ).count;
+    const memberships = await tx.membership.findMany({
+      where: { schoolId },
+      select: { id: true, userId: true },
+    });
+    const membershipByUser = new Map(memberships.map((m) => [m.userId, m.id]));
+    const staffKeyToMembership = new Map(
+      plan.staff.map((s) => [s.key, membershipByUser.get(userId.get(s.email)!)!]),
+    );
+    const membershipOfEmail = (email: string) => membershipByUser.get(userId.get(email)!)!;
+
+    // ── Structure ──
+    created.Grade = (
+      await tx.grade.createMany({
+        data: GRADES.map((g) => ({ ...g, schoolId })),
+        skipDuplicates: true,
+      })
+    ).count;
+    const gradeId = new Map(
+      (await tx.grade.findMany({ where: { schoolId } })).map((g) => [g.name, g.id]),
+    );
+
+    created.Department = (
+      await tx.department.createMany({
+        data: DEPARTMENTS.map((d) => ({
+          schoolId,
+          name: d.name,
+          hodMembershipId: staffKeyToMembership.get(d.hodKey),
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+    const departmentId = new Map(
+      (await tx.department.findMany({ where: { schoolId } })).map((d) => [d.name, d.id]),
+    );
+
+    created.Subject = (
+      await tx.subject.createMany({
+        data: SUBJECTS.map((s) => ({
+          schoolId,
+          name: s.name,
+          code: s.code,
+          departmentId: departmentId.get(s.department)!,
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+    const subjectId = new Map(
+      (await tx.subject.findMany({ where: { schoolId } })).map((s) => [s.name, s.id]),
+    );
+
+    created.Class = (
+      await tx.class.createMany({
+        data: CLASSES.map((c) => ({
+          schoolId,
+          name: c.name,
+          academicYear: c.academicYear,
+          gradeId: gradeId.get(c.grade)!,
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+    const classId = new Map(
+      (await tx.class.findMany({ where: { schoolId, academicYear: 2027 } })).map((c) => [
+        c.name,
+        c.id,
+      ]),
+    );
+
+    created.ClassSubject = (
+      await tx.classSubject.createMany({
+        data: plan.classSubjects.map((cs) => ({
+          schoolId,
+          classId: classId.get(cs.class)!,
+          subjectId: subjectId.get(cs.subject)!,
+          teacherMembershipId: staffKeyToMembership.get(cs.teacherKey)!,
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+
+    // ── Term, periods, timetable ──
+    created.Term = (
+      await tx.term.createMany({
+        data: [
+          {
+            ...TERM,
+            schoolId,
+            startDate: new Date(TERM.startDate),
+            endDate: new Date(TERM.endDate),
+          },
+        ],
+        skipDuplicates: true,
+      })
+    ).count;
+    const term = await tx.term.findFirstOrThrow({
+      where: { schoolId, academicYear: TERM.academicYear, number: TERM.number },
+    });
+
+    created.TimetablePeriod = (
+      await tx.timetablePeriod.createMany({
+        data: PERIODS.map((p) => ({ ...p, schoolId })),
+        skipDuplicates: true,
+      })
+    ).count;
+    const periodId = new Map(
+      (await tx.timetablePeriod.findMany({ where: { schoolId } })).map((p) => [p.sortOrder, p.id]),
+    );
+
+    created.TimetableSlot = (
+      await tx.timetableSlot.createMany({
+        data: plan.slots.map((s) => ({
+          schoolId,
+          termId: term.id,
+          classId: classId.get(s.class)!,
+          subjectId: subjectId.get(s.subject)!,
+          teacherMembershipId: staffKeyToMembership.get(s.teacherKey)!,
+          periodId: periodId.get(s.periodSort)!,
+          day: s.day,
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+
+    // ── Learners and guardians ──
+    created.LearnerProfile = (
+      await tx.learnerProfile.createMany({
+        data: plan.learners.map((l) => ({
+          schoolId,
+          classId: classId.get(l.class)!,
+          firstName: l.firstName,
+          lastName: l.lastName,
+          admissionNumber: l.admissionNumber,
+          membershipId: membershipOfEmail(l.email),
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+    const learnerId = new Map(
+      (
+        await tx.learnerProfile.findMany({
+          where: { schoolId },
+          select: { id: true, admissionNumber: true },
+        })
+      ).map((l) => [l.admissionNumber, l.id]),
+    );
+
+    created.GuardianLink = (
+      await tx.guardianLink.createMany({
+        data: plan.guardianLinks.map((g) => ({
+          schoolId,
+          learnerId: learnerId.get(g.admissionNumber)!,
+          parentMembershipId: membershipOfEmail(g.parentEmail),
+          relationship: g.relationship,
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+
+    // ── Audit: one system row per record type actually created this run ──
+    const auditRows = Object.entries(created)
+      .filter(([, count]) => count > 0)
+      .map(([resourceType, count]) => ({
+        schoolId,
+        actorUserId: null,
+        action: "seed.create",
+        resourceType,
+        meta: { count, actorRole: "system", system: "seed", fictional: true },
+      }));
+    if (auditRows.length) await tx.auditLog.createMany({ data: auditRows });
+
+    const totals = {
+      staff: await tx.membership.count({
+        where: { schoolId, role: { in: ["principal", "admin", "hod", "teacher"] } },
+      }),
+      learners: await tx.learnerProfile.count({ where: { schoolId } }),
+      parents: await tx.membership.count({ where: { schoolId, role: "parent" } }),
+      guardianLinks: await tx.guardianLink.count({ where: { schoolId } }),
+      timetableSlots: await tx.timetableSlot.count({ where: { schoolId } }),
+      auditRowsWritten: auditRows.length,
+    };
+    return { schoolId, totals };
+  },
+  { timeout: 120_000, maxWait: 30_000 },
+);
+
+console.log(`Seed school: ${SEED_SCHOOL.name} (${result.schoolId})`);
+console.log("Created this run:", JSON.stringify(created));
+console.log("Totals in school:", JSON.stringify(result.totals));
+await prisma.$disconnect();

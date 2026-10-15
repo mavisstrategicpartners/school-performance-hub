@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "verify": "pnpm prisma validate && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build",
+    "verify:all": "pnpm verify && pnpm test:e2e",
     "postinstall": "prisma generate",
     "db:up": "docker compose up -d db mail",
     "db:down": "docker compose down",
@@ -21,6 +22,7 @@
     "db:status": "prisma migrate status",
     "db:backup": "node scripts/db-backup.mjs",
     "db:studio": "prisma studio",
+    "db:seed": "tsx prisma/seed.mts",
     "bootstrap:school": "node --conditions=react-server --import tsx scripts/bootstrap-school.mts"
   },
   "engines": {

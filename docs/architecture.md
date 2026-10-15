@@ -103,6 +103,42 @@ Actors: the session user; a signed-in user before they have an active school (ac
 invitation, switching school); or `system` (bootstrap). Session sign-in/sign-out and password
 resets are user-global auth events and are not written to a school's audit log.
 
+## Timetable (week 3)
+
+- `TimetablePeriod` is the school's bell schedule (non-teaching periods such as breaks can't hold
+  lessons). `TimetableSlot` is one weekly lesson: term, day (Monday–Friday), period, class,
+  subject and teacher. Every link is a composite same-school foreign key with `onDelete: Restrict`.
+- The database rejects double-booking: unique `(schoolId, termId, day, periodId, classId)` and
+  `(schoolId, termId, day, periodId, teacherMembershipId)`. `createSlot`/`updateSlot` check the
+  same first to give a clear message, and also require the subject to be assigned to the class
+  (`ClassSubject`) and the teacher to be a teaching member of the school.
+- Reads (G-16): `getTimetableForClass` and `getTimetableForTeacher` are read-all for staff;
+  learners see their own class, parents a linked child's class, and neither sees a teacher's week.
+- **Week 6 dependency (relief):** detecting uncovered lessons and suggesting free teachers reads
+  every teacher's slots for a day. That relies on staff read-all (G-16) and on the teacher
+  double-booking constraint (a "free" teacher is one with no slot in that period). Changing
+  either needs a relief redesign.
+- **Later work:** day-cycle timetables (6- or 7-day cycles used by some schools) instead of a
+  Monday–Friday week. Today `day` is a `Weekday` enum; a cycle would add a cycle-day field and a
+  calendar mapping, not change existing rows.
+
+## Learners and guardians (week 3)
+
+- `LearnerProfile` places a learner in one class; its optional `membershipId` links the learner's
+  username login (G-03, G-09). `GuardianLink` connects a parent membership to a learner.
+- `loadActor` now resolves relationships for `can()`: a learner's own profile and class; a
+  parent's linked children, their classes and the staff who teach them.
+- School Admin creates learners and links guardians. Admin and Principal see the roster; teachers
+  and HODs see only classes they or their department teach; parents and learners get no lists.
+
+## Seed data (G-17)
+
+`pnpm db:seed` writes one fictional school into the development database (refuses `sph_test` and
+production): 6 grades and classes, 20 staff, 150 learners with username logins, 120 parents,
+150 guardian links and a conflict-free 210-lesson timetable for 2027 Term 1. It creates only what
+is missing and never deletes, so re-running changes nothing. The plan is pure data in
+`prisma/seed-plan.ts`, unit-tested for shape and for no double-booking.
+
 ## Email (decision G-12)
 
 `sendEmail()` uses Resend when `RESEND_API_KEY` is set, otherwise SMTP to the local Mailpit

@@ -2,11 +2,22 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 
+import type { Role } from "@/lib/roles";
 import { loadActor } from "@/server/db/actor";
 
 import { can } from "./permissions";
 import { getSessionContext } from "./session";
 import type { SessionContext } from "./types";
+
+// Route guard for role areas (/learner, /parent, /teacher, /hod, /principal and their pages):
+// signed in, inside a school, and holding one of the allowed roles there.
+export async function requireRole(allowed: readonly Role[], next = "/"): Promise<SessionContext> {
+  const session = await getSessionContext();
+  if (!session) redirect(`/login?next=${encodeURIComponent(next)}`);
+  if (!session.activeSchoolId || !session.role) redirect("/select-school");
+  if (!allowed.includes(session.role)) redirect("/forbidden");
+  return session;
+}
 
 // Route guard for the (admin) screens: signed in, inside a school, and a School Admin by can().
 // Server actions and the data layer check again; this guard only decides what the page renders.

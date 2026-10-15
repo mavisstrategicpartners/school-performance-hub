@@ -8,7 +8,7 @@ import type { SessionContext } from "@/server/auth/types";
 
 import { authorize } from "./actor";
 import { prisma } from "./client";
-import { NotFoundError, tenant } from "./tenant";
+import { ForbiddenError, NotFoundError, tenant } from "./tenant";
 
 export async function listTerms(session: SessionContext) {
   const { schoolId } = tenant(session);
@@ -17,6 +17,24 @@ export async function listTerms(session: SessionContext) {
     where: { schoolId },
     orderBy: [{ academicYear: "desc" }, { number: "asc" }],
   });
+}
+
+// The term to show by default: the one running today, else the next to start, else the latest.
+// Any member of the school may know this (it carries no personal data).
+export async function getCurrentTerm(session: SessionContext, today = new Date()) {
+  const { schoolId } = tenant(session);
+  if (!session.membershipId) throw new ForbiddenError("no membership in this school");
+  const day = new Date(today.toISOString().slice(0, 10));
+  return (
+    (await prisma.term.findFirst({
+      where: { schoolId, startDate: { lte: day }, endDate: { gte: day } },
+    })) ??
+    (await prisma.term.findFirst({
+      where: { schoolId, startDate: { gt: day } },
+      orderBy: { startDate: "asc" },
+    })) ??
+    (await prisma.term.findFirst({ where: { schoolId }, orderBy: { startDate: "desc" } }))
+  );
 }
 
 export async function getTerm(session: SessionContext, id: string) {

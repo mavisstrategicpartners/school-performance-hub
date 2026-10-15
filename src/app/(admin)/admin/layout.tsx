@@ -5,6 +5,7 @@ const NAV = [
   { href: "/admin/people", label: "People" },
   { href: "/admin/structure", label: "Grades & classes" },
   { href: "/admin/teaching", label: "Teaching" },
+  { href: "/admin/timetable", label: "Timetable" },
   { href: "/admin/audit", label: "Audit log" },
 ];
 

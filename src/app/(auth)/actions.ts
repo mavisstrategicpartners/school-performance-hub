@@ -65,7 +65,7 @@ export async function logoutAction(): Promise<void> {
 }
 
 export async function forgotPasswordAction(_: FormState, formData: FormData): Promise<FormState> {
-  const email = z.string().trim().email().safeParse(formData.get("email"));
+  const email = z.string().trim().pipe(z.email()).safeParse(formData.get("email"));
   if (!email.success) return { error: "Enter a valid email address." };
   await requestPasswordReset(email.data, await headers());
   return {

@@ -30,7 +30,9 @@ test("admin invites a Teacher; the email arrives; the Teacher accepts and gets a
   const invitee = await browser.newContext();
   const teacherPage = await invitee.newPage();
   await acceptInvite(teacherPage, link, "Fictional Teacher");
-  await expect(teacherPage.getByText("Signed in as Fictional Teacher (Teacher)")).toBeVisible();
+  await expect(teacherPage).toHaveURL(/\/teacher$/);
+  await expect(teacherPage.getByRole("heading", { name: "Teacher home" })).toBeVisible();
+  await expect(teacherPage.getByText("Fictional Teacher")).toBeVisible();
 
   const [membership] = await query<{ role: string; status: string; school: string }>(
     `SELECT m.role, m.status, s.name AS school FROM "Membership" m
