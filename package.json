@@ -11,6 +11,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "verify": "pnpm prisma validate && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build",
     "postinstall": "prisma generate",
     "db:up": "docker compose up -d db mail",
