@@ -3,6 +3,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import type { SessionContext } from "@/server/auth/types";
 
+import { authorize } from "./actor";
 import { prisma } from "./client";
 import { tenant } from "./tenant";
 import type { Db } from "./types";
@@ -52,12 +53,13 @@ export async function insertAuditRow(db: Db, row: AuditRow) {
   });
 }
 
-// Read path: tenant-scoped, newest first. Permission is checked by the caller layer (admin screens).
+// Read path: tenant-scoped, newest first. Principal and School Admin only (can → auditLog.read).
 export async function listAuditLog(
   session: SessionContext,
   options: { take?: number; resourceType?: string } = {},
 ) {
   const { schoolId } = tenant(session);
+  await authorize(session, "read", { type: "auditLog" });
   return prisma.auditLog.findMany({
     where: { schoolId, ...(options.resourceType ? { resourceType: options.resourceType } : {}) },
     orderBy: { createdAt: "desc" },

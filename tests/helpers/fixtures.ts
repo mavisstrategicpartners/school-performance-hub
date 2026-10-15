@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 
 import { bootstrapSchool } from "@/server/auth/bootstrap";
-import { cookieHeaderFrom, selectSchool, signIn } from "@/server/auth/flows";
+import { acceptInviteAsNewUser, cookieHeaderFrom, selectSchool, signIn } from "@/server/auth/flows";
+import { createInvitation } from "@/server/db/invitation";
 import { getSessionContext } from "@/server/auth/session";
 import type { SessionContext } from "@/server/auth/types";
 
@@ -25,6 +26,21 @@ export async function sessionFor(headers: Headers): Promise<SessionContext> {
   const session = await getSessionContext(headers);
   if (!session) throw new Error("expected a session");
   return session;
+}
+
+// Adds a member to the admin's school through the real path: admin invites, invitee accepts.
+export async function addMember(
+  adminSession: SessionContext,
+  role: "teacher" | "hod" | "principal" | "admin" | "parent",
+) {
+  const email = fictionalEmail(role);
+  const { invitation } = await createInvitation(adminSession, { email, role });
+  const { headers } = await acceptInviteAsNewUser(
+    { token: invitation.id, name: `Fictional ${role}`, password: PASSWORD },
+    new Headers(),
+  );
+  const memberHeaders = cookieHeaderFrom(headers);
+  return { email, headers: memberHeaders, session: await sessionFor(memberHeaders) };
 }
 
 // A fresh fictional school with a signed-in admin whose active school is set.
