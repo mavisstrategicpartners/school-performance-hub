@@ -16,3 +16,10 @@ export const ADMIN = {
   password: "E2e-Admin-Pass-123",
   school: "E2E Fictional High School",
 };
+
+// The first system admin, created in global setup by the real `pnpm system:add-admin` script.
+// Its one-time set-password link is passed to the tests in E2E_SYSADMIN_SET_PASSWORD_URL.
+export const SYSADMIN = {
+  email: "e2e.sysadmin@fictional.test",
+  password: "E2e-Sysadmin-Pass-123",
+};

@@ -76,6 +76,11 @@ docker-compose.yml   local Postgres + Mailpit
 - `src/server/db/actor.ts` builds the actor (departments headed, classes taught) and `authorize()`
   throws `FORBIDDEN` when `can()` says no. Every data-layer function authorizes itself; pages and
   actions do not have to remember to.
+- **Role matrix v1.0 is authoritative for school-scoped permissions.** Platform-level permissions
+  live in the same `can()` under resource = `school` | `platform_audit` | `system_admin` |
+  `integration` | `support_access`.
+- **School Admin has no performance-read access anywhere in the app** (G-19): no lesson records,
+  pacing or learner performance data. It manages curriculum topics as a setup write only.
 - Roles are exactly the `Role` enum values (`learner`, `parent`, `teacher`, `hod`, `principal`,
   `admin`); "Teacher", "School Admin" etc. are display labels (`src/lib/roles.ts`). Better Auth's
   default `member` / `owner` roles are never used (G-13).
@@ -130,6 +135,36 @@ resets are user-global auth events and are not written to a school's audit log.
   parent's linked children, their classes and the staff who teach them.
 - School Admin creates learners and links guardians. Admin and Principal see the roster; teachers
   and HODs see only classes they or their department teach; parents and learners get no lists.
+
+## System administration (G-21–G-27)
+
+> **MVP expansion note:** system_admin is a deliberate MVP expansion beyond the MVP Development
+> Plan role list. The Product Brief section 4 supports the role. Recommend MSP sign-off.
+
+- **Flag, not a role.** `User.isSystemAdmin` (G-22), read from the database on every request by
+  `getSessionContext()`. The `Role` enum is unchanged. The first system admin comes only from
+  `pnpm system:add-admin` (G-23); later ones accept a `kind = system_admin` invitation.
+- **Platform actor.** `loadPlatformActor()` / `authorizePlatform()` (`src/server/db/actor.ts`) feed
+  `can()` a `PlatformActor`. System admins manage the school registry (create, suspend, archive),
+  invite staff roles into any school (never parent or learner, G-24), keep the integrations
+  register (G-25) and read the platform audit log. They read **no** school content outside support
+  mode.
+- **Support mode.** One `SupportAccessSession` per admin at a time (partial unique index), for one
+  school, for at most 120 minutes (CHECK constraint). While it's open, `getSessionContext()` returns
+  that school as `activeSchoolId` with `role = null` and `support` set. The normal data layer then
+  serves reads through `can()` (support-readable resources only). Writes are refused three times
+  over: `can()`, `authorize()` / `authorizePlatform()`, and `audit()`, which every write calls in
+  its own transaction. Entry, every `/system` page view and exit (manual or expiry) each write one
+  platform audit row. An expired session is closed on the next request.
+- **Platform audit rows.** `scope = platform`, `schoolId` = the school acted on or null (G-27).
+  Platform actions use snake_case names (`school_create`, `support_view`, `integration_archive`, …).
+  School audit views filter `scope = school`; `/system/audit` shows only `scope = platform`.
+- **School lifecycle.** `School.status` (active, suspended) plus `archivedAt`. Memberships of a
+  suspended or archived school stop resolving, so its members can't sign in to it or enter it.
+- **Invitations** are one table with `kind` (G-26). A CHECK constraint enforces the shape
+  (school → schoolId + role; system_admin → neither). School-scoped reads filter `kind = school`.
+- **Week 4 dependency.** `LessonRecord` arrives with the curriculum tracker. Support-mode access to
+  lesson records is covered by `can()` unit tests today. Integration tests use learner records.
 
 ## Seed data (G-17)
 

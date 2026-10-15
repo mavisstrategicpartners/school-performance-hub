@@ -10,3 +10,13 @@ export async function findUserIdByEmail(email: string): Promise<string | null> {
   });
   return user?.id ?? null;
 }
+
+// The platform flag (G-22). Read from the database on every request, never from the auth cookie,
+// so revoking it takes effect immediately.
+export async function isSystemAdmin(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { isSystemAdmin: true },
+  });
+  return user?.isSystemAdmin ?? false;
+}

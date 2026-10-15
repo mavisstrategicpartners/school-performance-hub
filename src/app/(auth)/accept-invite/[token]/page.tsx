@@ -28,12 +28,19 @@ async function InviteBody({ params }: { params: PageProps<"/accept-invite/[token
     );
 
   const roleLabel = isRole(inv.role) ? ROLE_LABELS[inv.role] : "member of staff";
-  const intro = (
-    <p className="text-sm">
-      <strong>{inv.schoolName}</strong> has invited <strong>{inv.email}</strong> to join as{" "}
-      <strong>{roleLabel}</strong>.
-    </p>
-  );
+  const intro =
+    inv.kind === "system_admin" ? (
+      <p className="text-sm">
+        <strong>{inv.email}</strong> is invited to become a <strong>system administrator</strong> of
+        School Performance Hub. Reading any school’s content needs a logged, time-limited support
+        session.
+      </p>
+    ) : (
+      <p className="text-sm">
+        <strong>{inv.schoolName}</strong> has invited <strong>{inv.email}</strong> to join as{" "}
+        <strong>{roleLabel}</strong>.
+      </p>
+    );
 
   const session = await getSessionContext();
   if (session) {

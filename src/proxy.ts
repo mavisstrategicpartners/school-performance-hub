@@ -21,6 +21,7 @@ export const config = {
     "/teacher/:path*",
     "/hod/:path*",
     "/principal/:path*",
+    "/system/:path*",
     "/select-school",
   ],
 };

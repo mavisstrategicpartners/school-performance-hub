@@ -25,6 +25,11 @@ export const HOME_FOR_ROLE: Record<Role, string> = {
   admin: "/admin",
 };
 
+// Roles a system administrator may grant in any school (G-24). Parent and learner accounts stay
+// school-managed (G-03, G-09).
+export const SYSTEM_GRANTABLE_ROLES = ["admin", "principal", "hod", "teacher"] as const;
+export type SystemGrantableRole = (typeof SYSTEM_GRANTABLE_ROLES)[number];
+
 export function isRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value);
 }

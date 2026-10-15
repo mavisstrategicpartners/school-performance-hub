@@ -8,6 +8,8 @@
 // - Audit: one system row per record type with the number created this run (actorUserId null,
 //   meta.actorRole "system"). Per-row audit for ~700 bulk fixture rows would bury real activity;
 //   this is the documented bypass approved for the seed (week 3).
+// - Platform (dev only, G-23/G-25): the system admin platform@fictional.test and three example
+//   integrations register rows, each created only if missing, with platform-scoped audit rows.
 import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -19,6 +21,8 @@ import {
   CLASSES,
   DEPARTMENTS,
   GRADES,
+  INTEGRATION_REGISTER,
+  PLATFORM_ADMIN,
   PERIODS,
   SEED_MARKER,
   SEED_SCHOOL,
@@ -295,7 +299,56 @@ const result = await prisma.$transaction(
   { timeout: 120_000, maxWait: 30_000 },
 );
 
+// ── Platform (dev only): the seed's system admin and the example integrations register ──
+// Created only if missing; the audit rows are platform-scoped (schoolId null), one per record type.
+const platform = await prisma.$transaction(async (tx) => {
+  const made: Record<string, number> = {};
+  let admin = await tx.user.findUnique({ where: { email: PLATFORM_ADMIN.email } });
+  if (!admin) {
+    admin = await tx.user.create({
+      data: { ...PLATFORM_ADMIN, emailVerified: true, isSystemAdmin: true },
+    });
+    await tx.account.create({
+      data: {
+        userId: admin.id,
+        providerId: "credential",
+        accountId: admin.id,
+        password: passwordHash,
+      },
+    });
+    made.SystemAdmin = 1;
+  }
+  const active = new Set(
+    (await tx.integration.findMany({ where: { archivedAt: null }, select: { name: true } })).map(
+      (i) => i.name,
+    ),
+  );
+  const missing = INTEGRATION_REGISTER.filter((i) => !active.has(i.name));
+  if (missing.length) {
+    made.Integration = (
+      await tx.integration.createMany({
+        data: missing.map((i) => ({
+          ...i,
+          notes: "Example entry from the dev seed. No connector exists.",
+        })),
+      })
+    ).count;
+  }
+  const rows = Object.entries(made).map(([resourceType, count]) => ({
+    scope: "platform",
+    schoolId: null,
+    actorUserId: null,
+    action: "seed.create",
+    resourceType,
+    meta: { count, actorRole: "system", system: "seed", fictional: true },
+  }));
+  if (rows.length) await tx.auditLog.createMany({ data: rows });
+  return { made, systemAdmin: admin.email, isSystemAdmin: admin.isSystemAdmin };
+});
+
 console.log(`Seed school: ${SEED_SCHOOL.name} (${result.schoolId})`);
 console.log("Created this run:", JSON.stringify(created));
 console.log("Totals in school:", JSON.stringify(result.totals));
+console.log("Platform created this run:", JSON.stringify(platform.made));
+console.log(`System admin: ${platform.systemAdmin} (isSystemAdmin=${platform.isSystemAdmin})`);
 await prisma.$disconnect();

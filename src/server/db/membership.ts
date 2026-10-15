@@ -105,6 +105,10 @@ export async function setMemberStatus(
 }
 
 // ─── Session resolution (pre-tenant) ───────────────────────
+// A school that is suspended or archived (system admin) can't be entered by any of its members:
+// their memberships stop resolving, so every school page and data-layer call fails closed.
+const OPEN_SCHOOL = { status: "active", archivedAt: null } as const;
+
 // Used only by getSessionContext() to turn a session's activeSchoolId into a role. The school id
 // here comes from the Better Auth session row, not from user input.
 export async function findActiveMembership(
@@ -112,16 +116,32 @@ export async function findActiveMembership(
   schoolId: string,
 ): Promise<{ id: string; role: Role } | null> {
   return prisma.membership.findFirst({
-    where: { userId, schoolId, status: "active" },
+    where: { userId, schoolId, status: "active", school: OPEN_SCHOOL },
     select: { id: true, role: true },
   });
+}
+
+// For sign-in: how many open schools the user can enter, and how many of their schools are closed
+// (suspended or archived). User-scoped; counts only, no school data.
+export async function countMySchoolAccess(userId: string) {
+  const [open, closed] = await Promise.all([
+    prisma.membership.count({ where: { userId, status: "active", school: OPEN_SCHOOL } }),
+    prisma.membership.count({
+      where: {
+        userId,
+        status: "active",
+        school: { OR: [{ status: "suspended" }, { archivedAt: { not: null } }] },
+      },
+    }),
+  ]);
+  return { open, closed };
 }
 
 // The signed-in user's own schools, for the "choose a school" screen. User-scoped (explicitly
 // global across schools): returns only rows belonging to this user.
 export async function listMySchools(userId: string) {
   const rows = await prisma.membership.findMany({
-    where: { userId, status: "active" },
+    where: { userId, status: "active", school: OPEN_SCHOOL },
     select: { schoolId: true, role: true, school: { select: { name: true } } },
     orderBy: { school: { name: "asc" } },
   });

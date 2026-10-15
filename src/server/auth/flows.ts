@@ -3,10 +3,15 @@ import "server-only";
 import { APIError } from "better-auth/api";
 
 import { acceptInvitation, getInvitationForAcceptance } from "@/server/db/invitation";
+import { countMySchoolAccess } from "@/server/db/membership";
+import { recordPlatformSignIn, recordPlatformSignOut } from "@/server/db/platformAudit";
 import { assertCanEnterSchool, recordSchoolSwitch } from "@/server/db/school";
-import { findUserIdByEmail } from "@/server/db/user";
+import { exitSupport } from "@/server/db/supportAccess";
+import { assertNotInSupport } from "@/server/db/tenant";
+import { findUserIdByEmail, isSystemAdmin } from "@/server/db/user";
 
 import { auth } from "./index";
+import { getSessionContext } from "./session";
 import type { SessionContext } from "./types";
 import { withUserCreationAllowed } from "./userCreation";
 
@@ -32,7 +37,7 @@ export function cookieHeaderFrom(responseHeaders: Headers): Headers {
 export async function signIn(identifier: string, password: string, h: Headers) {
   const id = identifier.trim();
   try {
-    const { headers } = id.includes("@")
+    const { headers, response } = id.includes("@")
       ? await auth.api.signInEmail({
           body: { email: id.toLowerCase(), password },
           headers: h,
@@ -43,18 +48,45 @@ export async function signIn(identifier: string, password: string, h: Headers) {
           headers: h,
           returnHeaders: true,
         });
-    return { headers };
+    return { headers, userId: response.user.id };
   } catch (error) {
     if (error instanceof APIError) throw new AuthFlowError("INVALID_CREDENTIALS");
     throw error;
   }
 }
 
-export async function signOut(h: Headers) {
+// After a successful sign-in: where to go (brief 2b), and the platform sign-in row for system
+// admins (G-27). A user whose only schools are suspended or archived is signed straight back out.
+export async function completeSignIn(
+  userId: string,
+  signInHeaders: Headers,
+): Promise<{ to: "/system" | "/select-school" }> {
+  const h = cookieHeaderFrom(signInHeaders);
+  if (await isSystemAdmin(userId)) {
+    const session = await getSessionContext(h);
+    if (session) await recordPlatformSignIn(session);
+    return { to: "/system" };
+  }
+  const access = await countMySchoolAccess(userId);
+  if (access.open === 0 && access.closed > 0) {
+    await auth.api.signOut({ headers: h });
+    throw new AuthFlowError("SCHOOL_SUSPENDED");
+  }
+  return { to: "/select-school" };
+}
+
+// Signing out ends any open support session ("manual") and, for a system admin, writes the
+// platform sign-out row (G-27). Pass the session when the caller has it.
+export async function signOut(h: Headers, session?: SessionContext | null) {
+  if (session?.user.isSystemAdmin) {
+    await exitSupport(session);
+    await recordPlatformSignOut(session);
+  }
   await auth.api.signOut({ headers: h });
 }
 
 export async function selectSchool(session: SessionContext, schoolId: string, h: Headers) {
+  assertNotInSupport(session);
   await assertCanEnterSchool(session.user.id, schoolId);
   const { headers } = await auth.api.setActiveOrganization({
     body: { organizationId: schoolId },
@@ -111,6 +143,8 @@ export async function acceptInviteAsNewUser(
   );
 
   await acceptInvitation({ invitationId: inv.id, userId: response.user.id, userEmail: inv.email });
+  // A system-admin invitation grants the platform flag only; there is no school to enter.
+  if (!inv.schoolId) return { headers: signUpHeaders, userId: response.user.id, schoolId: null };
 
   const sessionHeaders = cookieHeaderFrom(signUpHeaders);
   await auth.api.setActiveOrganization({
@@ -138,11 +172,13 @@ export async function acceptInviteAsSignedInUser(
   if (inv.email.toLowerCase() !== session.user.email.toLowerCase()) {
     throw new AuthFlowError("INVITATION_FOR_ANOTHER_EMAIL");
   }
+  assertNotInSupport(session);
   await acceptInvitation({
     invitationId: inv.id,
     userId: session.user.id,
     userEmail: session.user.email,
   });
+  if (!inv.schoolId) return { schoolId: null };
   await auth.api.setActiveOrganization({ body: { organizationId: inv.schoolId }, headers: h });
   await recordSchoolSwitch({
     userId: session.user.id,

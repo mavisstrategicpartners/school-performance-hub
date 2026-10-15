@@ -9,7 +9,8 @@ import { tenant } from "./tenant";
 import type { Db } from "./types";
 
 export type AuditRow = {
-  schoolId: string;
+  scope: "school" | "platform";
+  schoolId: string | null;
   actorUserId: string | null;
   action: string;
   resourceType: string;
@@ -41,6 +42,7 @@ function toAuditJson(value: unknown): Prisma.InputJsonValue | undefined {
 export async function insertAuditRow(db: Db, row: AuditRow) {
   return db.auditLog.create({
     data: {
+      scope: row.scope,
       schoolId: row.schoolId,
       actorUserId: row.actorUserId,
       action: row.action,
@@ -54,6 +56,7 @@ export async function insertAuditRow(db: Db, row: AuditRow) {
 }
 
 // Read path: tenant-scoped, newest first. Principal and School Admin only (can → auditLog.read).
+// The school's own activity only (scope "school", G-27); platform rows are in listPlatformAudit.
 export async function listAuditLog(
   session: SessionContext,
   options: { take?: number; resourceType?: string } = {},
@@ -61,7 +64,11 @@ export async function listAuditLog(
   const { schoolId } = tenant(session);
   await authorize(session, "read", { type: "auditLog" });
   return prisma.auditLog.findMany({
-    where: { schoolId, ...(options.resourceType ? { resourceType: options.resourceType } : {}) },
+    where: {
+      schoolId,
+      scope: "school",
+      ...(options.resourceType ? { resourceType: options.resourceType } : {}),
+    },
     orderBy: { createdAt: "desc" },
     take: Math.min(options.take ?? 100, 500),
     include: { actor: { select: { id: true, name: true, email: true } } },
