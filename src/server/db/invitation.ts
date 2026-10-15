@@ -204,24 +204,15 @@ export async function acceptInvitation(input: {
       data: { schoolId: inv.schoolId, userId: input.userId, role: inv.role },
     });
 
-    const actor = { preTenant: true as const, userId: input.userId, schoolId: inv.schoolId };
+    // One write path, one audit row: the invitation's status change and the membership it created.
     await audit(
       {
-        session: actor,
+        session: { preTenant: true, userId: input.userId, schoolId: inv.schoolId },
         action: "invitation.accept",
         resource: { type: "Invitation", id: inv.id },
         before: { status: inv.status },
-        after: { status: "accepted" },
-      },
-      tx,
-    );
-    await audit(
-      {
-        session: actor,
-        action: "membership.create",
-        resource: { type: "Membership", id: membership.id },
-        after: membership,
-        meta: { via: "invitation", invitationId: inv.id },
+        after: { status: "accepted", membership },
+        meta: { membershipId: membership.id },
       },
       tx,
     );
