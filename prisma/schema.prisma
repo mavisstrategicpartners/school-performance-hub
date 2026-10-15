@@ -43,6 +43,15 @@ enum InvitationStatus {
   canceled
 }
 
+// Monday–Friday week. Day-cycle timetables (6- or 7-day cycles) are later work (see docs).
+enum Weekday {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+}
+
 // ─── Identity ──────────────────────────────────────────────
 
 // School = Better Auth "organization" (renamed via plugin schema config)
@@ -67,6 +76,10 @@ model School {
   terms         Term[]
   classSubjects ClassSubject[]
   auditLogs     AuditLog[]
+  periods       TimetablePeriod[]
+  slots         TimetableSlot[]
+  learners      LearnerProfile[]
+  guardianLinks GuardianLink[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -106,9 +119,12 @@ model Membership {
   school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  departmentsHeaded Department[]   @relation("DepartmentHod")
-  classesAsRegister Class[]        @relation("ClassRegisterTeacher")
-  classSubjects     ClassSubject[] @relation("ClassSubjectTeacher")
+  departmentsHeaded Department[]    @relation("DepartmentHod")
+  classesAsRegister Class[]         @relation("ClassRegisterTeacher")
+  classSubjects     ClassSubject[]  @relation("ClassSubjectTeacher")
+  timetableSlots    TimetableSlot[] @relation("SlotTeacher")
+  learnerProfile    LearnerProfile? @relation("LearnerAccount")
+  guardianOf        GuardianLink[]  @relation("GuardianParent")
 
   @@unique([schoolId, userId])
   @@unique([schoolId, id])
@@ -268,9 +284,10 @@ model Subject {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  school        School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  department    Department     @relation(fields: [schoolId, departmentId], references: [schoolId, id], onDelete: Restrict)
+  school        School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  department    Department      @relation(fields: [schoolId, departmentId], references: [schoolId, id], onDelete: Restrict)
   classSubjects ClassSubject[]
+  slots         TimetableSlot[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, id])
@@ -288,10 +305,12 @@ model Class {
   createdAt                   DateTime  @default(now())
   updatedAt                   DateTime  @updatedAt
 
-  school          School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  grade           Grade          @relation(fields: [schoolId, gradeId], references: [schoolId, id], onDelete: Restrict)
-  registerTeacher Membership?    @relation("ClassRegisterTeacher", fields: [registerTeacherMembershipId], references: [id], onDelete: SetNull)
+  school          School           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  grade           Grade            @relation(fields: [schoolId, gradeId], references: [schoolId, id], onDelete: Restrict)
+  registerTeacher Membership?      @relation("ClassRegisterTeacher", fields: [registerTeacherMembershipId], references: [id], onDelete: SetNull)
   classSubjects   ClassSubject[]
+  slots           TimetableSlot[]
+  learners        LearnerProfile[]
 
   @@unique([schoolId, academicYear, name])
   @@unique([schoolId, id])
@@ -330,8 +349,106 @@ model Term {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  school School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slots  TimetableSlot[]
 
   @@unique([schoolId, academicYear, number])
   @@unique([schoolId, id])
+}
+
+// ─── Timetable ─────────────────────────────────────────────
+
+// A school's bell schedule. Non-teaching periods (breaks) can't hold lessons.
+model TimetablePeriod {
+  id         String    @id @default(cuid())
+  schoolId   String
+  name       String // "Period 1", "Break"
+  sortOrder  Int
+  startTime  String // "07:45" (24-hour, school's local time)
+  endTime    String
+  isTeaching Boolean   @default(true)
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  school School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slots  TimetableSlot[]
+
+  @@unique([schoolId, sortOrder])
+  @@unique([schoolId, name])
+  @@unique([schoolId, id])
+}
+
+// One weekly lesson: in a term, on a day and period, a class has a subject with a teacher.
+// Every link is a composite (schoolId, id) FK, so a slot can never mix schools.
+model TimetableSlot {
+  id                  String   @id @default(cuid())
+  schoolId            String
+  termId              String
+  classId             String
+  subjectId           String
+  teacherMembershipId String
+  periodId            String
+  day                 Weekday
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  term    Term            @relation(fields: [schoolId, termId], references: [schoolId, id], onDelete: Restrict)
+  class   Class           @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: Restrict)
+  subject Subject         @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Restrict)
+  teacher Membership      @relation("SlotTeacher", fields: [schoolId, teacherMembershipId], references: [schoolId, id], onDelete: Restrict)
+  period  TimetablePeriod @relation(fields: [schoolId, periodId], references: [schoolId, id], onDelete: Restrict)
+
+  // No double-booking: a class, and a teacher, can each be in only one place per period.
+  @@unique([schoolId, termId, day, periodId, classId])
+  @@unique([schoolId, termId, day, periodId, teacherMembershipId])
+  @@unique([schoolId, id])
+  @@index([schoolId, termId, teacherMembershipId])
+  @@index([schoolId, termId, classId])
+}
+
+// ─── Learners ──────────────────────────────────────────────
+
+// A learner enrolled in one class. The login account (role learner, username sign-in per G-03)
+// is optional: a profile can exist before the account is created.
+model LearnerProfile {
+  id              String    @id @default(cuid())
+  schoolId        String
+  classId         String
+  firstName       String
+  lastName        String
+  admissionNumber String
+  // Optional → simple FK; same-school + role learner checked in src/server/db/
+  membershipId    String?   @unique
+  archivedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  school     School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class      Class          @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: Restrict)
+  membership Membership?    @relation("LearnerAccount", fields: [membershipId], references: [id], onDelete: Restrict)
+  guardians  GuardianLink[]
+
+  @@unique([schoolId, admissionNumber])
+  @@unique([schoolId, id])
+  @@index([schoolId, classId])
+}
+
+// Parent ↔ learner. A parent sees only learners linked here (permissions: linkedLearnerIds).
+model GuardianLink {
+  id                 String   @id @default(cuid())
+  schoolId           String
+  learnerId          String
+  parentMembershipId String
+  relationship       String? // "Mother", "Father", "Guardian", …
+  createdAt          DateTime @default(now())
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  learner LearnerProfile @relation(fields: [schoolId, learnerId], references: [schoolId, id], onDelete: Restrict)
+  parent  Membership     @relation("GuardianParent", fields: [schoolId, parentMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, learnerId, parentMembershipId])
+  @@unique([schoolId, id])
+  @@index([schoolId, parentMembershipId])
 }
