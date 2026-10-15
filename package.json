@@ -10,11 +10,15 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "test": "vitest run",
+    "verify": "pnpm prisma validate && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build",
     "postinstall": "prisma generate",
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "db:backup": "node scripts/db-backup.mjs",
     "db:studio": "prisma studio"
   },
   "engines": {
@@ -50,7 +54,8 @@
     "prettier-plugin-tailwindcss": "^0.8.1",
     "prisma": "^7.10.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.0.4"
   },
   "packageManager": "pnpm@11.24.0"
 }

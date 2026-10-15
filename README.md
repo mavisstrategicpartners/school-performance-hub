@@ -24,18 +24,24 @@ pnpm dev              # http://localhost:3000
 
 ## Scripts
 
-| Script                         | What it does                                                           |
-| ------------------------------ | ---------------------------------------------------------------------- |
-| `pnpm dev`                     | Run the app locally                                                    |
-| `pnpm lint`                    | ESLint (includes the "no direct Prisma outside `src/server/db/`" rule) |
-| `pnpm typecheck`               | TypeScript, strict                                                     |
-| `pnpm format` / `format:check` | Prettier                                                               |
-| `pnpm db:up` / `db:down`       | Start / stop local Postgres                                            |
-| `pnpm db:migrate`              | Create and apply a new migration (dev)                                 |
-| `pnpm db:deploy`               | Apply existing migrations                                              |
-| `pnpm db:studio`               | Browse the database                                                    |
+| Script                         | What it does                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| `pnpm verify`                  | **Merge gate:** Prisma validate, lint, format check, type-check, tests, build |
+| `pnpm dev`                     | Run the app locally                                                           |
+| `pnpm lint`                    | ESLint (includes the "no direct Prisma outside `src/server/db/`" rule)        |
+| `pnpm typecheck`               | TypeScript, strict                                                            |
+| `pnpm test`                    | Vitest unit tests (`tests/unit`)                                              |
+| `pnpm format` / `format:check` | Prettier                                                                      |
+| `pnpm db:up` / `db:down`       | Start / stop local Postgres                                                   |
+| `pnpm db:migrate`              | Create and apply a new migration (dev)                                        |
+| `pnpm db:deploy`               | Apply existing migrations                                                     |
+| `pnpm db:status`               | Check migration status                                                        |
+| `pnpm db:backup`               | `pg_dump` to `backups/` (run before every merge to `main`)                    |
+| `pnpm db:studio`               | Browse the database                                                           |
 
 ## Workflow
 
-`main` is always deployable. One branch per task (`feat/...`, `fix/...`), open a PR, CI must pass,
-then merge. Commit messages use `feat:`, `fix:`, `chore:`. A release is tagged every Friday.
+Fully local for now (no remote). `main` is always deployable. One branch per task (`feat/...`,
+`fix/...`, `chore/...`). Before merging: `pnpm verify` must pass and `pnpm db:backup` must run.
+Merge with `git merge --no-ff`. Commit messages use `feat:`, `fix:`, `chore:`. A release is tagged
+every Friday.
