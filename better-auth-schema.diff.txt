@@ -1,0 +1,376 @@
+﻿# Better Auth schema reconciliation — generator capture
+# better-auth 1.7.7 / auth (CLI) 1.7.7, run 2026-10-15
+# Command: pnpm exec auth generate --config <file> --adapter prisma --dialect postgresql --output <scratch> --yes
+# prisma/schema.prisma was NOT written by the CLI (output went to scratch files).
+
+########## GENERATOR INPUT A: defaults (reference) ##########
+// TEMPORARY generator input only â€” not app auth config. Deleted after `auth generate`.
+import { betterAuth } from "better-auth";
+import { organization, twoFactor, username } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  emailAndPassword: { enabled: true },
+  plugins: [username(), twoFactor(), organization()],
+});
+
+########## GENERATOR OUTPUT A: defaults ##########
+
+generator client {
+  provider = "prisma-client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id               String       @id
+  name             String
+  email            String
+  emailVerified    Boolean      @default(false)
+  image            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  username         String?
+  displayUsername  String?
+  twoFactorEnabled Boolean?     @default(false)
+  sessions         Session[]
+  accounts         Account[]
+  twofactors       TwoFactor[]
+  members          Member[]
+  invitations      Invitation[]
+
+  @@unique([email])
+  @@unique([username])
+  @@map("user")
+}
+
+model Session {
+  id                   String   @id
+  expiresAt            DateTime
+  token                String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  ipAddress            String?
+  userAgent            String?
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganizationId String?
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+
+model Organization {
+  id          String       @id
+  name        String
+  slug        String
+  logo        String?
+  createdAt   DateTime
+  metadata    String?
+  members     Member[]
+  invitations Invitation[]
+
+  @@unique([slug])
+  @@map("organization")
+}
+
+model Member {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           String       @default("member")
+  createdAt      DateTime
+
+  @@index([organizationId])
+  @@index([userId])
+  @@map("member")
+}
+
+model Invitation {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String       @default("pending")
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitation")
+}
+
+########## GENERATOR INPUT B: mapped to our names (reconciled against this) ##########
+// TEMPORARY generator input only â€” not app auth config. Deleted after `auth generate`.
+import { betterAuth } from "better-auth";
+import { organization, twoFactor, username } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  emailAndPassword: { enabled: true },
+  plugins: [
+    username(),
+    twoFactor(),
+    organization({
+      schema: {
+        session: { fields: { activeOrganizationId: "activeSchoolId" } },
+        organization: {
+          modelName: "school",
+          additionalFields: {
+            type: { type: "string", required: true, input: true },
+            timezone: { type: "string", required: true, defaultValue: "Africa/Johannesburg" },
+          },
+        },
+        member: {
+          modelName: "membership",
+          fields: { organizationId: "schoolId" },
+          additionalFields: {
+            status: { type: "string", required: true, defaultValue: "active" },
+          },
+        },
+        invitation: { fields: { organizationId: "schoolId" } },
+      },
+    }),
+  ],
+});
+
+########## GENERATOR OUTPUT B: mapped ##########
+
+generator client {
+  provider = "prisma-client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id               String       @id
+  name             String
+  email            String
+  emailVerified    Boolean      @default(false)
+  image            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  username         String?
+  displayUsername  String?
+  twoFactorEnabled Boolean?     @default(false)
+  sessions         Session[]
+  accounts         Account[]
+  twofactors       TwoFactor[]
+  memberships      Membership[]
+  invitations      Invitation[]
+
+  @@unique([email])
+  @@unique([username])
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeSchoolId String?
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model TwoFactor {
+  id                      String    @id
+  secret                  String
+  backupCodes             String
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
+
+  @@index([secret])
+  @@index([userId])
+  @@map("twoFactor")
+}
+
+model School {
+  id          String       @id
+  name        String
+  slug        String
+  logo        String?
+  createdAt   DateTime
+  metadata    String?
+  type        String
+  timezone    String       @default("Africa/Johannesburg")
+  memberships Membership[]
+  invitations Invitation[]
+
+  @@unique([slug])
+  @@map("school")
+}
+
+model Membership {
+  id        String   @id
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String   @default("member")
+  createdAt DateTime
+  status    String   @default("active")
+
+  @@index([schoolId])
+  @@index([userId])
+  @@map("membership")
+}
+
+model Invitation {
+  id        String   @id
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  email     String
+  role      String?
+  status    String   @default("pending")
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  inviterId String
+  user      User     @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([email])
+  @@map("invitation")
+}
+
+########## RECONCILIATION (generator B vs prisma/schema.prisma at v0.1) ##########
+
+APPLIED (generator wins)
+  User.username            String? @unique          (new; username plugin, G-03)
+  User.displayUsername     String?                  (new)
+  User.twoFactorEnabled    Boolean -> Boolean? @default(false)   (generator nullability)
+  TwoFactor.verified                Boolean? @default(true)  (new)
+  TwoFactor.failedVerificationCount Int? @default(0)        (new)
+  TwoFactor.lockedUntil             DateTime?                (new)
+  TwoFactor @@index([secret])                                (new)
+  Invitation.role          Role -> Role?            (generator nullability)
+  Invitation @@index([email])                                (new; kept existing [schoolId,email])
+
+ALREADY MATCHING (no change)
+  Session: token @unique, userId index, activeSchoolId String? (renamed from activeOrganizationId)
+  Account: all fields, nullability and userId index identical
+  Verification: identical
+  School: name, slug @unique, logo, metadata, createdAt; additionalFields type, timezone
+  Membership: schoolId, userId, role, createdAt, status; userId index
+
+INTENTIONALLY NOT APPLIED (ours kept)
+  @@map("user"/"session"/...)  repo uses no @@map; Prisma adapter resolves by model name
+  ids "@id" (no default)       kept @default(cuid()); Better Auth supplies its own ids, default only used by seed
+  School.type String           kept enum SchoolType (stricter; values PUBLIC/PRIVATE are strings)
+  Membership.role String @default("member")
+                               kept enum Role, no default. "member" is not an MVP role; an insert
+                               without an explicit role must fail. Week 2 auth config must set
+                               creatorRole/roles to our enum values.
+  Membership.status String     kept enum MembershipStatus
+  Invitation.status String     kept enum InvitationStatus
+  onDelete: Cascade on School->Membership, School->Invitation, User->Membership, User->Invitation
+                               kept Restrict (archive-don't-delete rule). Deleting a school or user
+                               through Better Auth will fail by design.
+  Membership @@index([schoolId]), Invitation @@index([schoolId])
+                               covered by existing @@unique([schoolId,userId]) / @@index([schoolId,email])
+  School.createdAt / Membership.createdAt without default
+                               kept @default(now()) (compatible; Better Auth sets the value anyway)
+  Extra columns we have and generator does not: *.updatedAt on School/Membership, Session.activeSchool FK
+                               kept (additive, compatible)
+
+BLOCKED â€” conflicts with approved decision G-07, not applied (see report)
+  Session.schoolId  String NOT NULL   (task requirement)
+  Account.schoolId                    (task requirement)
