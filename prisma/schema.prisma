@@ -69,13 +69,18 @@ model School {
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
+// Fields reconciled with `auth generate` (better-auth 1.7.7, username + twoFactor + organization).
 model User {
   id               String   @id @default(cuid())
   name             String
+  // Learners get a synthetic {username}@learners.{school-slug}.internal address (G-09)
   email            String   @unique
   emailVerified    Boolean  @default(false)
   image            String?
-  twoFactorEnabled Boolean  @default(false)
+  // username plugin (learner login, G-03)
+  username         String?  @unique
+  displayUsername  String?
+  twoFactorEnabled Boolean? @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -130,7 +135,7 @@ model Invitation {
   id        String           @id @default(cuid())
   schoolId  String
   email     String
-  role      Role
+  role      Role?
   status    InvitationStatus @default(pending)
   inviterId String
   expiresAt DateTime
@@ -140,10 +145,11 @@ model Invitation {
   inviter User   @relation("Inviter", fields: [inviterId], references: [id], onDelete: Restrict)
 
   @@index([schoolId, email])
+  @@index([email])
 }
 
 // Better Auth internals — GLOBAL (credentials, tokens, MFA secrets).
-// To be reconciled against `@better-auth/cli generate` in week 2; generated schema wins.
+// Reconciled with `auth generate` (better-auth 1.7.7); see better-auth-schema.diff.txt.
 model Account {
   id                    String    @id @default(cuid())
   userId                String
@@ -176,13 +182,17 @@ model Verification {
 }
 
 model TwoFactor {
-  id          String @id @default(cuid())
-  userId      String
-  secret      String
-  backupCodes String
+  id                      String    @id @default(cuid())
+  userId                  String
+  secret                  String
+  backupCodes             String
+  verified                Boolean?  @default(true)
+  failedVerificationCount Int?      @default(0)
+  lockedUntil             DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([secret])
   @@index([userId])
 }
 

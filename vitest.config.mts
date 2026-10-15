@@ -7,9 +7,7 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   test: {
-    include: ["tests/unit/**/*.test.ts"],
+    include: ["tests/unit/**/*.test.ts", "src/**/*.test.ts"],
     environment: "node",
-    // No unit tests exist until week 2 (permissions.ts). Remove this once they do.
-    passWithNoTests: true,
   },
 });

@@ -69,12 +69,34 @@ approval and export. From week 3 onward, a write path without an audit call is n
 
    The same-school check for them is enforced in `src/server/db/`, with a test (week 2).
 
-2. **Better Auth tables are a hand-written draft.** In week 2 they are reconciled against
-   `@better-auth/cli generate` before any auth code ships; the generated schema wins, via a
-   follow-up migration.
-3. **`Membership.role` is a Postgres enum.** Better Auth can store several comma-separated roles
+2. **`Membership.role` is a Postgres enum.** Better Auth can store several comma-separated roles
    in one member row; the MVP uses exactly one role per membership, so the enum is kept. Revisit if
    multi-role memberships are needed after the MVP.
+
+## Better Auth tables (decision G-11)
+
+The auth tables were reconciled against `auth generate` (better-auth 1.7.7, plugins: username,
+twoFactor, organization mapped to School/Membership) in migration `better_auth_tables`. Field-by-field
+decisions are in `better-auth-schema.diff.txt`. Where we deliberately differ from the generator:
+
+- Enums instead of strings for `School.type`, `Membership.role`, `Membership.status`,
+  `Invitation.status`. `Membership.role` has **no default**: the generator's `"member"` is not an MVP
+  role, so the auth config must always pass one of our roles.
+- `onDelete: Restrict` instead of `Cascade` on School/User → Membership/Invitation (archive, don't
+  delete). Deleting a school or user through Better Auth fails by design.
+- No `@@map` (tables keep model names); ids keep `@default(cuid())` for the seed.
+
+**`Session.activeSchoolId` is nullable on purpose.** Better Auth creates the session at sign-in,
+before any school is chosen; users may have no membership yet, or memberships in two schools.
+Tenant safety is enforced in the data layer instead of the schema. Week 2 must deliver:
+
+1. Every school-scoped query in `src/server/db/` refuses to run when `activeSchoolId` is null.
+2. Every school-scoped server action checks `activeSchoolId` is set before touching tenant data.
+3. A unit test proving a school-scoped call throws when `activeSchoolId` is null.
+4. A unit test proving a session with `activeSchoolId` = School B cannot read School A rows.
+
+`Account` stays global: it holds credentials, not tenant data, and Better Auth looks accounts up by
+(user, provider) with no school context.
 
 ## Learner login (decision G-09)
 
