@@ -219,13 +219,11 @@ export function buildSeedPlan() {
       admissionNumber: learners[i].admissionNumber,
       relationship: relationships[i % 3],
     })),
-    ...parents
-      .slice(0, 30)
-      .map((p, i) => ({
-        parentEmail: p.email,
-        admissionNumber: learners[120 + i].admissionNumber,
-        relationship: relationships[i % 3],
-      })),
+    ...parents.slice(0, 30).map((p, i) => ({
+      parentEmail: p.email,
+      admissionNumber: learners[120 + i].admissionNumber,
+      relationship: relationships[i % 3],
+    })),
   ];
 
   const learnerPeople: Person[] = learners.map((l) => ({

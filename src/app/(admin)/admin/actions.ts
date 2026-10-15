@@ -18,6 +18,8 @@ import { changeMemberRole, setMemberStatus } from "@/server/db/membership";
 import { createSubject } from "@/server/db/subject";
 import { ForbiddenError, NotFoundError } from "@/server/db/tenant";
 import { createTerm } from "@/server/db/term";
+import { createPeriod } from "@/server/db/timetablePeriod";
+import { SlotConflictError, SlotRuleError, createSlot } from "@/server/db/timetableSlot";
 
 // Every admin action: resolve the session, call the tenant data layer (which re-checks the active
 // school, the permission and writes the audit row), then refresh the page.
@@ -44,7 +46,16 @@ function toFormError(error: unknown): FormState {
   if (error instanceof NotFoundError) return { error: "That item doesn't exist in this school." };
   if (error instanceof AlreadyMemberError)
     return { error: "That person is already a member of this school." };
-  if (error instanceof LinkRoleError) return { error: error.message };
+  if (error instanceof LinkRoleError || error instanceof SlotRuleError)
+    return { error: error.message };
+  if (error instanceof SlotConflictError) {
+    return {
+      error:
+        error.who === "class"
+          ? "That class already has a lesson in that period."
+          : "That teacher is already teaching in that period.",
+    };
+  }
   if (typeof error === "object" && error && "code" in error && error.code === "P2002") {
     return { error: "Something with that name already exists." };
   }
@@ -145,6 +156,33 @@ export async function createTermAction(_: FormState, fd: FormData): Promise<Form
       endDate: text(fd, "endDate"),
     });
     return `Term "${term.name}" created.`;
+  });
+}
+
+export async function createPeriodAction(_: FormState, fd: FormData): Promise<FormState> {
+  return run(async (session) => {
+    const period = await createPeriod(session, {
+      name: text(fd, "name"),
+      sortOrder: text(fd, "sortOrder"),
+      startTime: text(fd, "startTime"),
+      endTime: text(fd, "endTime"),
+      isTeaching: fd.get("isBreak") ? "false" : "true",
+    });
+    return `${period.name} added (${period.startTime}–${period.endTime}).`;
+  });
+}
+
+export async function createSlotAction(_: FormState, fd: FormData): Promise<FormState> {
+  return run(async (session) => {
+    await createSlot(session, {
+      termId: text(fd, "termId"),
+      classId: text(fd, "classId"),
+      subjectId: text(fd, "subjectId"),
+      teacherMembershipId: text(fd, "teacherMembershipId"),
+      periodId: text(fd, "periodId"),
+      day: text(fd, "day") as never,
+    });
+    return "Lesson added to the timetable.";
   });
 }
 

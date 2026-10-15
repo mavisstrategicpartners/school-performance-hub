@@ -15,6 +15,16 @@ export const ROLE_LABELS: Record<Role, string> = {
   admin: "School Admin",
 };
 
+// Where each role lands after sign-in and choosing a school.
+export const HOME_FOR_ROLE: Record<Role, string> = {
+  learner: "/learner",
+  parent: "/parent",
+  teacher: "/teacher",
+  hod: "/hod",
+  principal: "/principal",
+  admin: "/admin",
+};
+
 export function isRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value);
 }

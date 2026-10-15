@@ -1,0 +1,41 @@
+import { Suspense } from "react";
+
+import { Placeholder, RoleShell } from "@/components/role-shell";
+import { ROLE_LABELS, type Role } from "@/lib/roles";
+import { requireRole } from "@/server/auth/guards";
+import { getActiveSchool } from "@/server/db/school";
+
+const TEACHING: Role[] = ["teacher", "hod", "principal"];
+
+// "Home" goes to "/", which routes each role to its own home (an HOD on a shared page lands on /hod).
+export function navFor(role: Role) {
+  const home = { href: "/", label: "Home" };
+  return TEACHING.includes(role)
+    ? [home, { href: "/teacher/timetable", label: "My timetable" }]
+    : [home];
+}
+
+async function Welcome({ role, comingNext }: { role: Role; comingNext: string }) {
+  const session = await requireRole([role], `/${role}`);
+  const school = await getActiveSchool(session);
+  return (
+    <Placeholder heading={`${ROLE_LABELS[role]} home`}>
+      <p>
+        Signed in as <strong className="text-foreground">{session.user.name}</strong> at{" "}
+        <strong className="text-foreground">{school.name}</strong>.
+      </p>
+      <p className="mt-2">{comingNext}</p>
+    </Placeholder>
+  );
+}
+
+// Placeholder home for a role. Real dashboards replace the text in later weeks.
+export function RoleHome({ role, comingNext }: { role: Role; comingNext: string }) {
+  return (
+    <RoleShell title={ROLE_LABELS[role]} nav={navFor(role)}>
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+        <Welcome role={role} comingNext={comingNext} />
+      </Suspense>
+    </RoleShell>
+  );
+}
