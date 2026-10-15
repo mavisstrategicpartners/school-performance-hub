@@ -33,18 +33,19 @@ export class LinkRoleError extends Error {}
 // (The composite foreign keys would reject these anyway.)
 export async function assertInSchool(
   db: Db,
-  model: "grade" | "department" | "subject" | "class",
+  model: "grade" | "department" | "subject" | "class" | "term" | "period" | "learner",
   schoolId: string,
   id: string,
 ) {
   const where = { id, schoolId, archivedAt: null };
-  const found =
-    model === "grade"
-      ? await db.grade.count({ where })
-      : model === "department"
-        ? await db.department.count({ where })
-        : model === "subject"
-          ? await db.subject.count({ where })
-          : await db.class.count({ where });
-  if (!found) throw new NotFoundError(model);
+  const counts: Record<typeof model, () => Promise<number>> = {
+    grade: () => db.grade.count({ where }),
+    department: () => db.department.count({ where }),
+    subject: () => db.subject.count({ where }),
+    class: () => db.class.count({ where }),
+    term: () => db.term.count({ where: { id, schoolId } }),
+    period: () => db.timetablePeriod.count({ where }),
+    learner: () => db.learnerProfile.count({ where }),
+  };
+  if (!(await counts[model]())) throw new NotFoundError(model);
 }
