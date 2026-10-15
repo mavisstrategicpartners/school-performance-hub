@@ -9,7 +9,9 @@ export default defineConfig({
   globalSetup: "./tests/e2e/global-setup.ts",
   fullyParallel: false,
   workers: 1,
-  timeout: 60_000,
+  // Generous per-test budget: the dev laptop (7.4 GB RAM) runs Docker, a production server and a
+  // browser at once. Individual waits keep their own short timeouts, so real hangs still fail fast.
+  timeout: 120_000,
   reporter: [["list"]],
   use: {
     ...devices["Pixel 7"],

@@ -96,9 +96,10 @@ test("admin creates Grade → Class → Department → Subject; all listed and a
   expect(rows.every((r) => r.actor === ADMIN.email)).toBe(true);
 });
 
-test("non-admin roles cannot reach any admin route", async ({ page, browser }) => {
-  await signInAsAdmin(page);
-  for (const role of ["teacher", "hod", "principal", "parent"]) {
+// One test per role, so each stays well inside the timeout and a failure names the role.
+for (const role of ["teacher", "hod", "principal", "parent"]) {
+  test(`${role} cannot reach any admin route`, async ({ page, browser }) => {
+    await signInAsAdmin(page);
     const email = fictionalEmail(role);
     await invite(page, email, role);
     const ctx = await browser.newContext();
@@ -113,8 +114,8 @@ test("non-admin roles cannot reach any admin route", async ({ page, browser }) =
       ).toBeVisible();
     }
     await ctx.close();
-  }
-});
+  });
+}
 
 test("signed-out visitors are sent to sign in", async ({ page }) => {
   for (const route of ADMIN_ROUTES) {
