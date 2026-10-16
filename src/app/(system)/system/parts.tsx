@@ -18,7 +18,7 @@ export async function SystemFrame({ session }: { session: SessionContext }) {
       <div
         role="status"
         aria-label="Support mode"
-        className="flex flex-col gap-1 rounded-lg border border-yellow-400 bg-yellow-100 p-3 text-sm text-yellow-950 dark:border-yellow-600 dark:bg-yellow-950 dark:text-yellow-100"
+        className="flex flex-col gap-1 rounded-lg border border-warning-strong bg-warning-soft p-3 text-sm text-foreground"
       >
         <p className="font-medium">
           Support mode active for {support.schoolName} until {until}. Reads are being audited.
@@ -46,8 +46,8 @@ export async function SystemFrame({ session }: { session: SessionContext }) {
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  active: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
-  suspended: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
+  active: "bg-success-soft text-success-strong",
+  suspended: "bg-warning-soft text-warning-strong",
   archived: "bg-muted text-muted-foreground",
 };
 

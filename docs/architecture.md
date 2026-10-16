@@ -259,6 +259,29 @@ Development is fully local: no Git hosting, no Vercel, no Neon. Local Docker Pos
   merge to `main`.
 - Moving to a cloud host for the pilot is a deliberate later step, not a running concern.
 
+## Theme and brand (v0.4.1)
+
+- **Colour tokens live only in `src/app/globals.css`** (`:root`, OKLCH, light only). Don't
+  hardcode colours (hex, rgb, or Tailwind palette classes such as `bg-emerald-100`) anywhere else.
+  Use the token names: `primary`, `link`, `brand-accent`, `success`/`warning`/`info`
+  (`-soft` for backgrounds, `-strong` for text), `badge-*`. The one exception is
+  `src/app/manifest.ts`, which browsers read outside the page, where CSS variables don't exist.
+- Brand magenta (`brand-accent`) is never used behind text: white on it fails AA (4.14:1).
+- Focus always shows `--ring` (brand purple): form controls use their ring utility, everything
+  else gets a 2 px outline (`globals.css` base layer).
+- **The MSP vendor logo is currently used as the product mark.** A dedicated School Performance Hub
+  logo is planned before wider rollout.
+- **Red/amber/green indicators (week 4 pacing, week 8 learner risk) must stay red, amber and green**
+  (the `success`/`warning`/`destructive` tokens, never brand colours), and must always carry a
+  second cue: text labels (Behind / On pace / Ahead) and, for learner risk, an icon shape as well.
+
+## Versions and weeks
+
+Week numbers and version tags diverged when system administration was inserted as `v0.4`
+(15 Oct 2026) and the brand pass as `v0.4.1`. The week-4 curriculum tracker ships as `v0.5`, not
+the plan's `v0.4`. From now on each release takes the next available tag, not the MVP plan's
+number.
+
 ## Local setup
 
 See the [README](../README.md).

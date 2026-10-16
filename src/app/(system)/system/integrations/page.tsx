@@ -131,7 +131,7 @@ async function Register({
       <SystemFrame session={session} />
       <p
         role="note"
-        className="rounded-lg border border-sky-300 bg-sky-50 p-3 text-sm text-sky-950 dark:border-sky-700 dark:bg-sky-950 dark:text-sky-100"
+        className="rounded-lg border border-info bg-info-soft p-3 text-sm text-info-strong"
       >
         Register is informational. No integration is active until formally approved and tested.
       </p>

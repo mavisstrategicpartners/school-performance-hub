@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { ActionForm, Field } from "@/components/action-form";
+import { RoleBadge } from "@/components/role-badge";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ROLES, ROLE_LABELS, SYSTEM_GRANTABLE_ROLES } from "@/lib/roles";
@@ -102,7 +103,7 @@ async function SchoolDetail({ params }: { params: PageProps<"/system/schools/[id
               <li key={inv.id} className="py-2">
                 <div className="font-medium">{inv.email}</div>
                 <div className="text-muted-foreground">
-                  {inv.role ? ROLE_LABELS[inv.role] : "—"} · expires {day(inv.expiresAt)}
+                  {inv.role ? <RoleBadge role={inv.role} /> : "—"} · expires {day(inv.expiresAt)}
                 </div>
               </li>
             ))}

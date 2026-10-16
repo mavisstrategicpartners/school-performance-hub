@@ -1,5 +1,8 @@
 import Link from "next/link";
 
+import { BrandMark } from "@/components/brand";
+import { NavLink } from "@/components/nav-link";
+
 const NAV = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/people", label: "People" },
@@ -17,9 +20,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       <header className="border-b">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 py-3">
           <div className="flex items-center justify-between gap-4">
-            <Link href="/" className="text-sm font-semibold">
-              School setup
-            </Link>
+            <div className="flex min-w-0 items-center gap-3">
+              <BrandMark />
+              <span className="truncate text-sm text-muted-foreground">School setup</span>
+            </div>
             <Link
               href="/logout"
               className="text-sm text-muted-foreground underline-offset-4 hover:underline"
@@ -29,13 +33,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
           <nav aria-label="Admin" className="-mx-1 flex gap-1 overflow-x-auto pb-1">
             {NAV.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="shrink-0 rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
+              <NavLink key={item.href} href={item.href} exact={item.href === "/admin"}>
                 {item.label}
-              </Link>
+              </NavLink>
             ))}
           </nav>
         </div>

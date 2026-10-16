@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { ActionForm, Field } from "@/components/action-form";
+import { RoleBadge } from "@/components/role-badge";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ROLES, ROLE_LABELS, isRole } from "@/lib/roles";
@@ -19,7 +20,7 @@ import { Empty, Loading, PageTitle, Section } from "../section";
 
 export const metadata = { title: "People · School setup" };
 
-const roleLabel = (role: string | null) => (role && isRole(role) ? ROLE_LABELS[role] : "—");
+const roleBadge = (role: string | null) => (role && isRole(role) ? <RoleBadge role={role} /> : "—");
 
 async function People() {
   const session = await requireSchoolAdmin();
@@ -64,7 +65,7 @@ async function People() {
                 <div className="text-sm">
                   <div className="font-medium">{inv.email}</div>
                   <div className="text-muted-foreground">
-                    {roleLabel(inv.role)} · expires {inv.expiresAt.toISOString().slice(0, 10)}
+                    {roleBadge(inv.role)} · expires {inv.expiresAt.toISOString().slice(0, 10)}
                   </div>
                 </div>
                 <ActionForm
@@ -92,7 +93,7 @@ async function People() {
                     {isSelf ? <span className="text-muted-foreground">(you)</span> : null}
                   </div>
                   <div className="text-muted-foreground">
-                    {m.user.email} · {roleLabel(m.role)}
+                    {m.user.email} · {roleBadge(m.role)}
                     {m.status === "suspended" ? " · suspended" : ""}
                   </div>
                 </div>
