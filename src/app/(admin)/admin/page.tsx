@@ -45,7 +45,7 @@ async function Overview() {
     <>
       <PageTitle
         title={school.name}
-        description={`${school.type === "PUBLIC" ? "Public" : "Private"} school · fictional data only`}
+        description={`${school.type === "PUBLIC" ? "Public" : "Private"} school`}
       />
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {stats.map((s) => (

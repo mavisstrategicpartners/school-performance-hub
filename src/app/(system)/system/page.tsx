@@ -47,7 +47,7 @@ async function Overview() {
 export default function SystemHome() {
   return (
     <>
-      <PageTitle title="System administration" description="Fictional data only." />
+      <PageTitle title="System administration" />
       <Suspense fallback={<Loading />}>
         <Overview />
       </Suspense>

@@ -3,66 +3,112 @@
 // FICTIONAL ONLY: invented names, reserved test domains (.test, .internal).
 
 export const SEED_SCHOOL = {
-  name: "Fictional Seed High School",
-  slug: "fictional-seed-high",
+  name: "Umthombo High School",
+  slug: "umthombo-high",
   type: "PUBLIC" as const,
 };
 export const SEED_MARKER = JSON.stringify({ seededBy: "prisma/seed.mts", fictional: true });
-const STAFF_DOMAIN = "fictional-seed.test";
+const STAFF_DOMAIN = "umthombo-high.test";
 const LEARNER_DOMAIN = `learners.${SEED_SCHOOL.slug}.internal`; // G-09: never delivered
 
 export const WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"] as const;
 export type SeedRole = "principal" | "admin" | "hod" | "teacher" | "parent" | "learner";
 
+// Invented people with ordinary South African names (isiZulu, isiXhosa, Sesotho, Setswana,
+// Afrikaans, English, Indian South African). Any match with a real person is coincidental.
 const FIRST = [
   "Ayanda",
   "Bongani",
-  "Chantal",
-  "Dineo",
-  "Elias",
-  "Fezile",
-  "Gugu",
-  "Hlengiwe",
-  "Imran",
-  "Jabu",
-  "Kagiso",
   "Lerato",
-  "Mpho",
-  "Naledi",
-  "Olwethu",
-  "Palesa",
-  "Quinton",
-  "Refilwe",
-  "Sizwe",
-  "Tumelo",
-  "Unathi",
-  "Vuyo",
-  "Wandile",
-  "Xolani",
-  "Yolanda",
+  "Thabo",
   "Zanele",
+  "Pieter",
+  "Anika",
+  "Sipho",
+  "Nomvula",
+  "Kagiso",
+  "Refilwe",
+  "Mpho",
+  "Lindiwe",
+  "Ruan",
+  "Chantelle",
+  "Tshepo",
+  "Naledi",
+  "Sibusiso",
+  "Thandeka",
+  "Lwazi",
+  "Busisiwe",
+  "Neo",
+  "Keabetswe",
+  "Siyabonga",
+  "Andile",
+  "Nokuthula",
+  "Priya",
+  "Elmarie",
+  "Kayla",
+  "Ethan",
+  "Aphiwe",
+  "Unathi",
+  "Lutho",
+  "Onalenna",
+  "Tumelo",
+  "Palesa",
+  "Vusi",
+  "Hendrik",
+  "Megan",
+  "Kamogelo",
 ];
 const LAST = [
-  "Fictionalo",
-  "Testwana",
-  "Sampleni",
-  "Mockela",
-  "Demoyi",
-  "Placeholda",
-  "Inventa",
-  "Makebeli",
-  "Imagino",
-  "Storyela",
-  "Notreal",
-  "Pretendi",
-  "Fabrica",
-  "Dummela",
-  "Exampla",
+  "Mokoena",
+  "Dlamini",
+  "Nkosi",
+  "Khumalo",
+  "Ndlovu",
+  "van Wyk",
+  "Botha",
+  "Naidoo",
+  "Mahlangu",
+  "Zungu",
+  "Mthembu",
+  "Sithole",
+  "Molefe",
+  "Mabaso",
+  "Pillay",
+  "Nel",
+  "du Plessis",
+  "Mbatha",
+  "Ngcobo",
+  "Radebe",
+  "Masilela",
+  "Ntuli",
+  "Petersen",
+  "Jacobs",
+  "Mokwena",
+  "Tau",
+  "Mosia",
+  "Baloyi",
+  "Shabalala",
+  "Mqhayi",
 ];
-const name = (i: number) => ({
-  first: FIRST[i % FIRST.length],
-  last: LAST[Math.floor(i / FIRST.length) % LAST.length],
-});
+// Indian South African families get first names to match their surname.
+const INDIAN_SURNAMES = new Set(["Naidoo", "Pillay"]);
+const INDIAN_FIRST = [
+  "Kavish",
+  "Riyaan",
+  "Ananya",
+  "Deshan",
+  "Nikita",
+  "Yashvir",
+  "Shreya",
+  "Keshia",
+];
+const firstFor = (i: number, last: string) =>
+  INDIAN_SURNAMES.has(last) ? INDIAN_FIRST[i % INDIAN_FIRST.length] : FIRST[i % FIRST.length];
+// Surnames step by 7 (coprime with 30) so neighbouring learners don't share one.
+const name = (i: number) => {
+  const last = LAST[(i * 7 + Math.floor(i / FIRST.length)) % LAST.length];
+  return { first: firstFor(i, last), last };
+};
 
 export const GRADES = [7, 8, 9, 10, 11, 12].map((g) => ({ name: `Grade ${g}`, sortOrder: g }));
 export const CLASSES = GRADES.map((g) => ({
@@ -119,20 +165,20 @@ export function buildSeedPlan() {
   const staff: Person[] = [
     {
       key: "principal",
-      name: "Nomsa Fictionalo (Principal)",
+      name: "Thabo Mokoena",
       email: `principal@${STAFF_DOMAIN}`,
       role: "principal",
     },
-    { key: "admin", name: "Office Admin Testwana", email: `admin@${STAFF_DOMAIN}`, role: "admin" },
+    { key: "admin", name: "Zanele Mahlangu", email: `admin@${STAFF_DOMAIN}`, role: "admin" },
     {
       key: "hod-1",
-      name: "Thabo Sampleni (HOD)",
+      name: "Precious Dlamini",
       email: `hod.sciences@${STAFF_DOMAIN}`,
       role: "hod",
     },
     {
       key: "hod-2",
-      name: "Lindiwe Mockela (HOD)",
+      name: "Johan van Wyk",
       email: `hod.languages@${STAFF_DOMAIN}`,
       role: "hod",
     },
@@ -189,8 +235,8 @@ export function buildSeedPlan() {
     Array.from({ length: 25 }, (_, k) => {
       const i = ci * 25 + k;
       const n = name(i);
-      const admissionNumber = `FSH-${String(i + 1).padStart(4, "0")}`;
-      const username = `fsh${String(i + 1).padStart(4, "0")}`;
+      const admissionNumber = `UMH-${String(i + 1).padStart(4, "0")}`;
+      const username = `umh${String(i + 1).padStart(4, "0")}`;
       return {
         admissionNumber,
         firstName: n.first,
@@ -204,10 +250,10 @@ export function buildSeedPlan() {
 
   // ── Parents: 120. Parent i is linked to learner i; parents 1–30 also to a sibling (learner 121–150).
   const parents: Person[] = Array.from({ length: 120 }, (_, i) => {
-    const n = name(i + 7);
+    const lastName = learners[i].lastName;
     return {
       key: `parent-${i + 1}`,
-      name: `${n.first} ${learners[i].lastName} (parent)`,
+      name: `${firstFor(i + 7, lastName)} ${lastName}`,
       email: `parent${String(i + 1).padStart(3, "0")}@${STAFF_DOMAIN}`,
       role: "parent",
     };
@@ -243,8 +289,8 @@ export type SeedPlan = ReturnType<typeof buildSeedPlan>;
 // The dev seed's system administrator (G-23): created directly by the seed, never through
 // `pnpm system:add-admin` (that script is the only route on a real database).
 export const PLATFORM_ADMIN = {
-  name: "Fictional Platform Admin",
-  email: "platform@fictional.test",
+  name: "Naledi Khumalo",
+  email: "platform@umthombo-high.test",
 };
 
 // Example integrations register rows (G-25). Informational only: no connector exists for any.
