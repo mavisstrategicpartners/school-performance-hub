@@ -29,19 +29,19 @@ Fictional schools and people only.
 
 ### Fictional seed school
 
-`pnpm db:seed` adds **Fictional Seed High School** to the dev database (never the test database):
+`pnpm db:seed` adds **Umthombo High School** to the dev database (never the test database):
 20 staff, 150 learners, 120 parents and a full 2027 Term 1 timetable. Safe to re-run. Every seeded
-account uses the dev-only password **`Seed-Fictional-2027!`**:
+account uses the dev-only password **`Seed-Umthombo-2027!`**:
 
-| Role         | Sign in with                                                                              |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| Principal    | `principal@fictional-seed.test`                                                           |
-| School Admin | `admin@fictional-seed.test`                                                               |
-| HODs         | `hod.sciences@fictional-seed.test`, `hod.languages@fictional-seed.test`                   |
-| Teachers     | `teacher01@fictional-seed.test` … `teacher16@fictional-seed.test` (13–16 have no lessons) |
-| Parents      | `parent001@fictional-seed.test` … `parent120@fictional-seed.test`                         |
-| Learners     | username `fsh0001` … `fsh0150`                                                            |
-| System admin | `platform@fictional.test` (dev seed only; see below)                                      |
+| Role         | Sign in with                                                                            |
+| ------------ | --------------------------------------------------------------------------------------- |
+| Principal    | `principal@umthombo-high.test` (Thabo Mokoena)                                          |
+| School Admin | `admin@umthombo-high.test` (Zanele Mahlangu)                                            |
+| HODs         | `hod.sciences@umthombo-high.test`, `hod.languages@umthombo-high.test`                   |
+| Teachers     | `teacher01@umthombo-high.test` … `teacher16@umthombo-high.test` (13–16 have no lessons) |
+| Parents      | `parent001@umthombo-high.test` … `parent120@umthombo-high.test`                         |
+| Learners     | username `umh0001` … `umh0150`                                                          |
+| System admin | `platform@umthombo-high.test` (Naledi Khumalo; dev seed only; see below)                |
 
 The seed also adds three example integrations register rows (SA-SAMS, d6 Connect, Snapplify).
 Nothing connects to them.

@@ -69,7 +69,7 @@ describe("seed plan (fictional)", () => {
   it("uses only reserved, undeliverable or test domains (G-09, fictional data)", () => {
     expect(plan.learners.every((l) => l.email.endsWith(".internal"))).toBe(true);
     expect(
-      [...plan.staff, ...plan.parents].every((p) => p.email.endsWith("@fictional-seed.test")),
+      [...plan.staff, ...plan.parents].every((p) => p.email.endsWith("@umthombo-high.test")),
     ).toBe(true);
   });
 
@@ -82,7 +82,7 @@ describe("seed plan (fictional)", () => {
 
 describe("seed plan: platform (dev only)", () => {
   it("still creates its own dev system admin, separate from the bootstrap script", () => {
-    expect(PLATFORM_ADMIN.email).toBe("platform@fictional.test");
+    expect(PLATFORM_ADMIN.email).toBe("platform@umthombo-high.test");
     expect(PLATFORM_ADMIN.email.endsWith(".test")).toBe(true);
     const staffEmails = new Set(plan.staff.map((s) => s.email));
     expect(staffEmails.has(PLATFORM_ADMIN.email)).toBe(false); // no school membership

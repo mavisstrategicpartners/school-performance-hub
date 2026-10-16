@@ -32,7 +32,7 @@ import {
 } from "./seed-plan";
 
 // Dev-only password for every seeded account (documented in README). Fictional accounts only.
-export const SEED_PASSWORD = "Seed-Fictional-2027!";
+export const SEED_PASSWORD = "Seed-Umthombo-2027!";
 
 const url = process.env.DATABASE_URL ?? "";
 if (!url) throw new Error("DATABASE_URL is not set.");

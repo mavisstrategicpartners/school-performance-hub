@@ -30,8 +30,7 @@ async function NewSchool() {
             <Input id="school-admin-email" name="firstAdminEmail" type="email" autoComplete="off" />
           </Field>
           <p className="text-xs text-muted-foreground">
-            If you give an email, that person is invited as the school’s School Admin. Fictional
-            schools and people only.
+            If you give an email, that person is invited as the school’s School Admin.
           </p>
         </ActionForm>
       </Section>
