@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { ActionForm, Field } from "@/components/action-form";
+import { RoleBadge } from "@/components/role-badge";
 import { Input } from "@/components/ui/input";
 import { requireSystemAdmin } from "@/server/auth/guards";
 import { listPendingSystemAdminInvitations } from "@/server/db/invitation";
@@ -58,7 +59,9 @@ async function Admins() {
                   <div className="font-medium">
                     {a.name} {isSelf ? <span className="text-muted-foreground">(you)</span> : null}
                   </div>
-                  <div className="text-muted-foreground">{a.email}</div>
+                  <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                    {a.email} <RoleBadge role="system_admin" />
+                  </div>
                 </div>
                 {isSelf ? (
                   <p className="text-xs text-muted-foreground">You can’t revoke your own access.</p>

@@ -93,6 +93,39 @@ deliberate manual database operation, not an app feature:
 
 Nothing else in the app can grant the flag, so this path stays visible in the audit log.
 
+## Brand assets
+
+The app's mark is currently the **MSP vendor logo** (alt text "MSP"). A dedicated School Performance
+Hub logo is planned before wider rollout.
+
+| File                                                      | Use                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------ |
+| `public/brand/source/MSP_School_Performance_Hub_Logo.pdf` | Original as supplied (do not edit)                     |
+| `public/brand/source/msp-logo-426.png`                    | Its 426×426 raster, extracted losslessly (RGB)         |
+| `public/brand/logo-header.png`                            | Header logo, 64 px file shown at 32 px                 |
+| `public/brand/logo-login.png`                             | Sign-in logo, 112 px file shown at 56 px               |
+| `public/brand/icon-192.png`, `icon-512.png`               | Web-app manifest icons (512 is upscaled from 426)      |
+| `src/app/icon.png`, `src/app/apple-icon.png`              | Browser tab icon (32 px) and Apple touch icon (180 px) |
+
+Every exported file is RGBA: the logo inset 10% on a rounded (20% radius) `#18181B` tile, because the
+logo's white "S" disappears on light backgrounds. There is no `.ico` file. Next.js generates the
+icon `<link>` tags from `src/app/icon.png` and `apple-icon.png`.
+
+**To replace the logo:** put the new original in `public/brand/source/`, then re-export the same
+file names and sizes as RGBA PNGs (for example with `sharp`, which Next already installs). Don't
+upscale beyond the source except for the 512 px icon.
+
+**Colours** are defined once, as OKLCH tokens in `src/app/globals.css` (`:root`), with each
+token's hex source and WCAG ratio in a comment. Components use the Tailwind names (`bg-primary`,
+`text-link`, `bg-success-soft`, …), never raw colours. The theme is light only.
+
+- Primary: brand purple `#7B5CE8`, with white text (4.63:1).
+- Links: the logo's purple `#7B4BDF` (5.14:1 on the background).
+- Brand magenta `#C63DD9`: underlines, borders and badge tints only. White text on it is 4.14:1,
+  which fails AA, so it is never a filled button.
+- Success, warning and info are deliberately not brand-tinted. Red, amber and green status
+  indicators use them, always with a text label.
+
 ## Scripts
 
 | Script                         | What it does                                                                   |
