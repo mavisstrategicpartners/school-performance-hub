@@ -1,12 +1,8 @@
-import { RoleHome } from "@/components/role-home";
+import { TodaysLessons } from "./today/todays-lessons";
 
 export const metadata = { title: "Teacher · School Performance Hub" };
 
+// A Teacher's home is today's lessons. HODs and the Principal reach it at /teacher/today.
 export default function TeacherHomePage() {
-  return (
-    <RoleHome
-      role="teacher"
-      comingNext="Today's lessons and pacing arrive in week 4. Your timetable is ready now."
-    />
-  );
+  return <TodaysLessons allowed={["teacher"]} path="/teacher" />;
 }

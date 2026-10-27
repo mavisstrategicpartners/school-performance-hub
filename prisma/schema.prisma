@@ -69,6 +69,21 @@ enum Weekday {
   FRIDAY
 }
 
+enum LessonStatus {
+  done
+  not_done
+}
+
+// G-20 (provisional, pending MSP). Extend additively.
+enum LessonReason {
+  absent
+  school_event
+  exam
+  load_shedding
+  resource_shortage
+  other
+}
+
 // ─── Identity ──────────────────────────────────────────────
 
 // School = Better Auth "organization" (renamed via plugin schema config)
@@ -102,6 +117,8 @@ model School {
   learners      LearnerProfile[]
   guardianLinks GuardianLink[]
   supportAccess SupportAccessSession[]
+  topics        CurriculumTopic[]
+  lessonRecords LessonRecord[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -151,6 +168,7 @@ model Membership {
   timetableSlots    TimetableSlot[] @relation("SlotTeacher")
   learnerProfile    LearnerProfile? @relation("LearnerAccount")
   guardianOf        GuardianLink[]  @relation("GuardianParent")
+  lessonsRecorded   LessonRecord[]  @relation("LessonRecordedBy")
 
   @@unique([schoolId, userId])
   @@unique([schoolId, id])
@@ -325,8 +343,9 @@ model Grade {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  school  School  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  school  School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   classes Class[]
+  topics  CurriculumTopic[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, id])
@@ -360,10 +379,11 @@ model Subject {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  school        School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  department    Department      @relation(fields: [schoolId, departmentId], references: [schoolId, id], onDelete: Restrict)
+  school        School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  department    Department        @relation(fields: [schoolId, departmentId], references: [schoolId, id], onDelete: Restrict)
   classSubjects ClassSubject[]
   slots         TimetableSlot[]
+  topics        CurriculumTopic[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, id])
@@ -425,8 +445,9 @@ model Term {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  school School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  school School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   slots  TimetableSlot[]
+  topics CurriculumTopic[]
 
   @@unique([schoolId, academicYear, number])
   @@unique([schoolId, id])
@@ -476,12 +497,73 @@ model TimetableSlot {
   teacher Membership      @relation("SlotTeacher", fields: [schoolId, teacherMembershipId], references: [schoolId, id], onDelete: Restrict)
   period  TimetablePeriod @relation(fields: [schoolId, periodId], references: [schoolId, id], onDelete: Restrict)
 
+  lessonRecords LessonRecord[]
+
   // No double-booking: a class, and a teacher, can each be in only one place per period.
   @@unique([schoolId, termId, day, periodId, classId])
   @@unique([schoolId, termId, day, periodId, teacherMembershipId])
   @@unique([schoolId, id])
   @@index([schoolId, termId, teacherMembershipId])
   @@index([schoolId, termId, classId])
+}
+
+// ─── Curriculum ────────────────────────────────────────────
+
+// What should be taught: a topic for a subject and grade, planned for one week of a term
+// (week 1 = the week the term starts). Entered by the HOD for their department, or the Admin.
+model CurriculumTopic {
+  id          String    @id @default(cuid())
+  schoolId    String
+  subjectId   String
+  gradeId     String
+  termId      String
+  week        Int // 1-based week of the term
+  sortOrder   Int       @default(0) // order within the week
+  title       String
+  description String?
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  school        School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  subject       Subject        @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Restrict)
+  grade         Grade          @relation(fields: [schoolId, gradeId], references: [schoolId, id], onDelete: Restrict)
+  term          Term           @relation(fields: [schoolId, termId], references: [schoolId, id], onDelete: Restrict)
+  lessonRecords LessonRecord[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, subjectId, gradeId, termId, week])
+}
+
+// What happened: one timetable slot on one date, marked by the teacher (or, from week 6, the
+// relief teacher). One record per slot per date. From week 7, only a verified missed-lesson
+// report changes a record the teacher has marked (standing rule 3).
+//   status done     → topicId optional (the topic covered); reason and recoveryDate null
+//   status not_done → reason and recoveryDate required (checked in src/server/db/lessonRecord.ts)
+model LessonRecord {
+  id                     String        @id @default(cuid())
+  schoolId               String
+  slotId                 String
+  date                   DateTime      @db.Date
+  status                 LessonStatus
+  // Optional → simple FK; same-school, subject, grade and term checked in src/server/db/
+  topicId                String?
+  reason                 LessonReason?
+  reasonNote             String?
+  recoveryDate           DateTime?     @db.Date
+  recordedByMembershipId String
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  school     School           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slot       TimetableSlot    @relation(fields: [schoolId, slotId], references: [schoolId, id], onDelete: Restrict)
+  topic      CurriculumTopic? @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  recordedBy Membership       @relation("LessonRecordedBy", fields: [schoolId, recordedByMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, slotId, date])
+  @@unique([schoolId, id])
+  @@index([schoolId, date])
+  @@index([schoolId, topicId])
 }
 
 // ─── Learners ──────────────────────────────────────────────

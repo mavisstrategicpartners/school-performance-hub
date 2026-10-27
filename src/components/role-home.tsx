@@ -11,7 +11,11 @@ const TEACHING: Role[] = ["teacher", "hod", "principal"];
 export function navFor(role: Role) {
   const home = { href: "/", label: "Home" };
   return TEACHING.includes(role)
-    ? [home, { href: "/teacher/timetable", label: "My timetable" }]
+    ? [
+        home,
+        { href: "/teacher/today", label: "Today's lessons" },
+        { href: "/teacher/timetable", label: "My timetable" },
+      ]
     : [home];
 }
 

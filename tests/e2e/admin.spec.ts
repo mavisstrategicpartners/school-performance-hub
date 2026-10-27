@@ -31,7 +31,7 @@ test("admin invites a Teacher; the email arrives; the Teacher accepts and gets a
   const teacherPage = await invitee.newPage();
   await acceptInvite(teacherPage, link, "Fictional Teacher");
   await expect(teacherPage).toHaveURL(/\/teacher$/);
-  await expect(teacherPage.getByRole("heading", { name: "Teacher home" })).toBeVisible();
+  await expect(teacherPage.getByRole("heading", { name: "Today's lessons" })).toBeVisible();
   await expect(teacherPage.getByText("Fictional Teacher")).toBeVisible();
 
   const [membership] = await query<{ role: string; status: string; school: string }>(

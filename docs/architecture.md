@@ -136,6 +136,19 @@ resets are user-global auth events and are not written to a school's audit log.
 - School Admin creates learners and links guardians. Admin and Principal see the roster; teachers
   and HODs see only classes they or their department teach; parents and learners get no lists.
 
+## Curriculum tracker (week 4)
+
+- `CurriculumTopic`: a topic for a subject and grade, planned for a 1-based week of a term.
+  `LessonRecord`: one timetable slot on one date, `done` (optionally with the topic covered) or
+  `not_done` with a G-20 reason and a recovery date. Unique per `(schoolId, slotId, date)`; a
+  CHECK constraint enforces the done / not-done shape and recovery after the lesson date.
+- "Today" is the school's calendar date in `School.timezone` (`src/lib/dates.ts`), never the
+  server's. Teachers mark only today's lessons; marking again the same day replaces the record
+  and is audited as `lessonRecord.update` with before/after.
+- Screens: `/teacher/today` for anyone who teaches; `/teacher` (the Teacher's home) shows the same.
+- **Not yet built:** topic entry (HOD for their department, Admin) and CSV import, the teacher's
+  own pacing view, and relief teachers marking lessons (week 6).
+
 ## System administration (G-21–G-27)
 
 > **MVP expansion note:** system_admin is a deliberate MVP expansion beyond the MVP Development
@@ -194,9 +207,11 @@ container (inbox at http://localhost:8025). It never sends to `.internal` addres
    - `Department.hodMembershipId`
    - `Class.registerTeacherMembershipId`
    - `ClassSubject.teacherMembershipId`
+   - `LessonRecord.topicId`
 
-   The same-school (and role) check for them is `assertSchoolMember()` in
-   `src/server/db/links.ts`, tested in `tests/integration/data-layer.test.ts`.
+   The same-school (and role) check for the first three is `assertSchoolMember()` in
+   `src/server/db/links.ts`, tested in `tests/integration/data-layer.test.ts`. `markLesson()`
+   checks the topic's school, subject, grade and term (`tests/integration/lesson-records.test.ts`).
 
 2. **`Membership.role` is a Postgres enum.** Better Auth can store several comma-separated roles
    in one member row; the MVP uses exactly one role per membership, so the enum is kept. Revisit if

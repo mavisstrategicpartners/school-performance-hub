@@ -187,3 +187,47 @@ export const integrationInput = z.object({
   ownerContact: optionalText(200),
   notes: optionalText(1000),
 });
+
+// ─── Curriculum ────────────────────────────────────────────
+
+// G-20 (provisional, pending MSP). Values match the Postgres LessonReason enum.
+export const LESSON_REASONS = [
+  "absent",
+  "school_event",
+  "exam",
+  "load_shedding",
+  "resource_shortage",
+  "other",
+] as const;
+export type LessonReason = (typeof LESSON_REASONS)[number];
+export const LESSON_REASON_LABELS: Record<LessonReason, string> = {
+  absent: "I was absent",
+  school_event: "School event",
+  exam: "Exams",
+  load_shedding: "Load shedding",
+  resource_shortage: "No resources",
+  other: "Other",
+};
+
+const isoDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date");
+
+// Marking one of today's lessons. The date is never input: the server uses today in the school's
+// timezone. "Recovery after today" is checked there too, because "today" depends on that timezone.
+export const lessonRecordInput = z.discriminatedUnion("status", [
+  z.object({ slotId: id, status: z.literal("done"), topicId: optionalId }),
+  z
+    .object({
+      slotId: id,
+      status: z.literal("not_done"),
+      reason: z.enum(LESSON_REASONS, { error: "Pick a reason" }),
+      reasonNote: optionalText(300),
+      recoveryDate: isoDate,
+    })
+    .refine((r) => r.reason !== "other" || !!r.reasonNote, {
+      message: "Say briefly what happened",
+      path: ["reasonNote"],
+    }),
+]);
