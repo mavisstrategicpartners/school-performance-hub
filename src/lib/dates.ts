@@ -31,10 +31,20 @@ export function weekdayOf(iso: string): Weekday | null {
   return day >= 1 && day <= 5 ? WEEKDAYS[day - 1] : null;
 }
 
-/** 1-based week of the term that `iso` falls in (week 1 starts on the term's start date). */
+/** Monday of the week `iso` falls in. */
+export function mondayOf(iso: string): string {
+  const day = dbDate(iso).getUTCDay(); // 0 Sunday … 6 Saturday
+  return addDays(iso, day === 0 ? -6 : 1 - day);
+}
+
+/**
+ * 1-based school week of the term that `iso` falls in. Weeks run Monday to Sunday; week 1 is the
+ * week the term starts in, even when the term starts mid-week.
+ */
 export function termWeek(termStart: Date, iso: string): number {
-  const days = Math.floor((dbDate(iso).getTime() - termStart.getTime()) / 86_400_000);
-  return Math.floor(days / 7) + 1;
+  const days =
+    (dbDate(mondayOf(iso)).getTime() - dbDate(mondayOf(isoDate(termStart))).getTime()) / 86_400_000;
+  return Math.round(days / 7) + 1;
 }
 
 export function formatDate(iso: string): string {

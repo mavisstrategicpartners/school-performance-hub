@@ -209,6 +209,15 @@ export const LESSON_REASON_LABELS: Record<LessonReason, string> = {
   other: "Other",
 };
 
+export const curriculumTopicInput = z.object({
+  termId: id,
+  subjectId: id,
+  gradeId: id,
+  week: z.coerce.number().int().min(1, "Week starts at 1").max(20),
+  title: z.string().trim().min(2, "Give the topic a title").max(120),
+  description: optionalText(500),
+});
+
 const isoDate = z
   .string()
   .trim()
@@ -231,3 +240,17 @@ export const lessonRecordInput = z.discriminatedUnion("status", [
       path: ["reasonNote"],
     }),
 ]);
+
+// A note on one class-subject's pacing. Who may write which kind is can()'s job (pacing.approve
+// for comment / acknowledgement, pacing.respond for response); the term and week come from today.
+export const PACING_NOTE_KINDS = ["comment", "acknowledgement", "response"] as const;
+export const pacingNoteInput = z
+  .object({
+    classSubjectId: id,
+    kind: z.enum(PACING_NOTE_KINDS),
+    body: optionalText(1000),
+  })
+  .refine((n) => n.kind === "acknowledgement" || !!n.body, {
+    message: "Write a note first",
+    path: ["body"],
+  });

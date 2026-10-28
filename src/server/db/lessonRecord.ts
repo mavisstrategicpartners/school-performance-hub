@@ -14,7 +14,7 @@ import { ForbiddenError, NotFoundError, tenant } from "./tenant";
 export class LessonRuleError extends Error {}
 
 // "Today" is always the school's calendar date (School.timezone), never the server's.
-async function schoolToday(schoolId: string, now: Date) {
+export async function schoolToday(schoolId: string, now: Date) {
   const { timezone } = await prisma.school.findUniqueOrThrow({
     where: { id: schoolId },
     select: { timezone: true },
@@ -33,7 +33,8 @@ const recordView = {
 } as const;
 
 // The signed-in member's own lessons today, with any record already made and, for each lesson,
-// the topics up to this week that the class hasn't covered yet (to pick from when marking done).
+// the term's topics the class hasn't covered yet, in plan order (to pick from when marking done;
+// a class that is ahead can move on to later weeks).
 // Empty on weekends and outside a term. Lessons where they are the relief teacher join in week 6.
 export async function getTodaysLessons(session: SessionContext, now = new Date()) {
   const { schoolId } = tenant(session);
@@ -82,7 +83,6 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
             schoolId,
             termId: term.id,
             archivedAt: null,
-            week: { lte: week },
             OR: slots.map((s) => ({ subjectId: s.subjectId, gradeId: s.class.gradeId })),
           },
           select: { id: true, title: true, week: true, subjectId: true, gradeId: true },

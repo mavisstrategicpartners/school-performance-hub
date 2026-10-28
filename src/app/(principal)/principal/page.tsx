@@ -6,7 +6,7 @@ export default function PrincipalHomePage() {
   return (
     <RoleHome
       role="principal"
-      comingNext="The leadership dashboard arrives in week 10. Your timetable is ready now."
+      comingNext="School pacing shows every department's red, amber and green classes. The full leadership dashboard arrives in week 10."
     />
   );
 }

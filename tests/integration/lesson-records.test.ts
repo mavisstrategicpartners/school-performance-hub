@@ -92,7 +92,8 @@ describe("today's lessons", () => {
     expect(today.week).toBe(2);
     expect(today.lessons.map((l) => l.id)).toEqual([id.slot]);
     expect(today.lessons[0].record).toBeNull();
-    expect(today.lessons[0].topics.map((t) => t.id)).toEqual([id.t1, id.t2]); // not week 3
+    // All uncovered topics in plan order, including later weeks (a class may be ahead).
+    expect(today.lessons[0].topics.map((t) => t.id)).toEqual([id.t1, id.t2, id.t3]);
   });
 
   it("uses the school's timezone for today", async () => {
@@ -127,7 +128,7 @@ describe("marking a lesson", () => {
 
     const [lesson] = (await getTodaysLessons(teacher.session, MONDAY_WEEK_2)).lessons;
     expect(lesson.record?.topic?.id).toBe(id.t1);
-    expect(lesson.topics.map((t) => t.id)).toEqual([id.t2]);
+    expect(lesson.topics.map((t) => t.id)).toEqual([id.t2, id.t3]);
   });
 
   it("re-marking the same day replaces the record and audits before/after", async () => {

@@ -19,6 +19,8 @@ import { PrismaClient } from "../src/generated/prisma/client";
 
 import {
   CLASSES,
+  DEMO_PACING_NOTES,
+  DEMO_TERM,
   DEPARTMENTS,
   GRADES,
   INTEGRATION_REGISTER,
@@ -28,6 +30,8 @@ import {
   SEED_SCHOOL,
   SUBJECTS,
   TERM,
+  TERMS,
+  buildCurriculumPlan,
   buildSeedPlan,
 } from "./seed-plan";
 
@@ -49,6 +53,7 @@ if (process.env.NODE_ENV === "production") {
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 const plan = buildSeedPlan();
+const curriculum = buildCurriculumPlan(plan);
 const passwordHash = await hashPassword(SEED_PASSWORD);
 const created: Record<string, number> = {};
 
@@ -194,23 +199,24 @@ const result = await prisma.$transaction(
       })
     ).count;
 
-    // ── Term, periods, timetable ──
+    // ── Terms, periods, timetable (the same week in both terms) ──
     created.Term = (
       await tx.term.createMany({
-        data: [
-          {
-            ...TERM,
-            schoolId,
-            startDate: new Date(TERM.startDate),
-            endDate: new Date(TERM.endDate),
-          },
-        ],
+        data: TERMS.map((t) => ({
+          ...t,
+          schoolId,
+          startDate: new Date(t.startDate),
+          endDate: new Date(t.endDate),
+        })),
         skipDuplicates: true,
       })
     ).count;
-    const term = await tx.term.findFirstOrThrow({
-      where: { schoolId, academicYear: TERM.academicYear, number: TERM.number },
-    });
+    const termOf = (t: typeof TERM) =>
+      tx.term.findFirstOrThrow({
+        where: { schoolId, academicYear: t.academicYear, number: t.number },
+      });
+    const terms = await Promise.all(TERMS.map(termOf));
+    const demoTerm = await termOf(DEMO_TERM);
 
     created.TimetablePeriod = (
       await tx.timetablePeriod.createMany({
@@ -224,18 +230,97 @@ const result = await prisma.$transaction(
 
     created.TimetableSlot = (
       await tx.timetableSlot.createMany({
-        data: plan.slots.map((s) => ({
+        data: terms.flatMap((term) =>
+          plan.slots.map((s) => ({
+            schoolId,
+            termId: term.id,
+            classId: classId.get(s.class)!,
+            subjectId: subjectId.get(s.subject)!,
+            teacherMembershipId: staffKeyToMembership.get(s.teacherKey)!,
+            periodId: periodId.get(s.periodSort)!,
+            day: s.day,
+          })),
+        ),
+        skipDuplicates: true,
+      })
+    ).count;
+
+    // ── Curriculum (demo term): topics, and lesson records for weeks 1–2 ──
+    created.CurriculumTopic = (
+      await tx.curriculumTopic.createMany({
+        data: curriculum.topics.map((t) => ({
           schoolId,
-          termId: term.id,
-          classId: classId.get(s.class)!,
-          subjectId: subjectId.get(s.subject)!,
-          teacherMembershipId: staffKeyToMembership.get(s.teacherKey)!,
-          periodId: periodId.get(s.periodSort)!,
-          day: s.day,
+          termId: demoTerm.id,
+          subjectId: subjectId.get(t.subject)!,
+          gradeId: gradeId.get(t.grade)!,
+          week: t.week,
+          title: t.title,
         })),
         skipDuplicates: true,
       })
     ).count;
+    const topicId = new Map(
+      (await tx.curriculumTopic.findMany({ where: { schoolId, termId: demoTerm.id } })).map((t) => [
+        `${t.subjectId}|${t.gradeId}|${t.week}`,
+        t.id,
+      ]),
+    );
+    const slotId = new Map(
+      (await tx.timetableSlot.findMany({ where: { schoolId, termId: demoTerm.id } })).map((s) => [
+        `${s.classId}|${s.day}|${s.periodId}`,
+        s.id,
+      ]),
+    );
+    created.LessonRecord = (
+      await tx.lessonRecord.createMany({
+        data: curriculum.records.map((r) => ({
+          schoolId,
+          slotId: slotId.get(`${classId.get(r.class)}|${r.day}|${periodId.get(r.periodSort)}`)!,
+          date: new Date(r.date),
+          recordedByMembershipId: staffKeyToMembership.get(r.teacherKey)!,
+          ...(r.status === "done"
+            ? {
+                status: "done" as const,
+                topicId: topicId.get(
+                  `${subjectId.get(r.subject)}|${gradeId.get(r.grade)}|${r.topicWeek}`,
+                ),
+              }
+            : {
+                status: "not_done" as const,
+                reason: r.reason,
+                recoveryDate: new Date(r.recoveryDate),
+              }),
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+
+    // ── Pacing notes: one demo thread, only into a school that has none (notes have no natural
+    // key to skip duplicates on) ──
+    const classSubjectId = new Map(
+      (await tx.classSubject.findMany({ where: { schoolId } })).map((c) => [
+        `${c.classId}|${c.subjectId}`,
+        c.id,
+      ]),
+    );
+    created.PacingNote = (await tx.pacingNote.count({ where: { schoolId } }))
+      ? 0
+      : (
+          await tx.pacingNote.createMany({
+            data: DEMO_PACING_NOTES.map((n) => ({
+              schoolId,
+              classSubjectId: classSubjectId.get(
+                `${classId.get(n.class)}|${subjectId.get(n.subject)}`,
+              )!,
+              termId: demoTerm.id,
+              week: n.week,
+              kind: n.kind,
+              body: n.body,
+              authorMembershipId: staffKeyToMembership.get(n.authorKey)!,
+              createdAt: new Date(n.createdAt),
+            })),
+          })
+        ).count;
 
     // ── Learners and guardians ──
     created.LearnerProfile = (
@@ -292,6 +377,9 @@ const result = await prisma.$transaction(
       parents: await tx.membership.count({ where: { schoolId, role: "parent" } }),
       guardianLinks: await tx.guardianLink.count({ where: { schoolId } }),
       timetableSlots: await tx.timetableSlot.count({ where: { schoolId } }),
+      curriculumTopics: await tx.curriculumTopic.count({ where: { schoolId } }),
+      lessonRecords: await tx.lessonRecord.count({ where: { schoolId } }),
+      pacingNotes: await tx.pacingNote.count({ where: { schoolId } }),
       auditRowsWritten: auditRows.length,
     };
     return { schoolId, totals };

@@ -84,6 +84,14 @@ enum LessonReason {
   other
 }
 
+// Role matrix v1.0, "Comment on / acknowledge pacing": HOD (department) and Principal comment or
+// acknowledge; the teacher responds on their own pacing.
+enum PacingNoteKind {
+  comment
+  acknowledgement
+  response
+}
+
 // ─── Identity ──────────────────────────────────────────────
 
 // School = Better Auth "organization" (renamed via plugin schema config)
@@ -119,6 +127,7 @@ model School {
   supportAccess SupportAccessSession[]
   topics        CurriculumTopic[]
   lessonRecords LessonRecord[]
+  pacingNotes   PacingNote[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -169,6 +178,7 @@ model Membership {
   learnerProfile    LearnerProfile? @relation("LearnerAccount")
   guardianOf        GuardianLink[]  @relation("GuardianParent")
   lessonsRecorded   LessonRecord[]  @relation("LessonRecordedBy")
+  pacingNotes       PacingNote[]    @relation("PacingNoteAuthor")
 
   @@unique([schoolId, userId])
   @@unique([schoolId, id])
@@ -429,6 +439,8 @@ model ClassSubject {
   subject Subject     @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Restrict)
   teacher Membership? @relation("ClassSubjectTeacher", fields: [teacherMembershipId], references: [id], onDelete: SetNull)
 
+  pacingNotes PacingNote[]
+
   @@unique([classId, subjectId])
   @@unique([schoolId, id])
   @@index([schoolId, teacherMembershipId])
@@ -445,9 +457,10 @@ model Term {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  school School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  slots  TimetableSlot[]
-  topics CurriculumTopic[]
+  school      School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slots       TimetableSlot[]
+  topics      CurriculumTopic[]
+  pacingNotes PacingNote[]
 
   @@unique([schoolId, academicYear, number])
   @@unique([schoolId, id])
@@ -531,6 +544,8 @@ model CurriculumTopic {
   term          Term           @relation(fields: [schoolId, termId], references: [schoolId, id], onDelete: Restrict)
   lessonRecords LessonRecord[]
 
+  // No duplicate topic for the same subject, grade and term (keeps the seed and CSV import idempotent)
+  @@unique([schoolId, termId, subjectId, gradeId, title])
   @@unique([schoolId, id])
   @@index([schoolId, subjectId, gradeId, termId, week])
 }
@@ -564,6 +579,29 @@ model LessonRecord {
   @@unique([schoolId, id])
   @@index([schoolId, date])
   @@index([schoolId, topicId])
+}
+
+// A note on the pacing of one class and subject (ClassSubject) in a term: an HOD or Principal
+// comment or acknowledgement, or the teacher's response. Append-only: never edited or deleted.
+//   comment, response → body required; acknowledgement → body optional (CHECK in the migration)
+model PacingNote {
+  id                 String         @id @default(cuid())
+  schoolId           String
+  classSubjectId     String
+  termId             String
+  week               Int // term week when written
+  kind               PacingNoteKind
+  body               String?
+  authorMembershipId String
+  createdAt          DateTime       @default(now())
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  classSubject ClassSubject @relation(fields: [schoolId, classSubjectId], references: [schoolId, id], onDelete: Restrict)
+  term         Term         @relation(fields: [schoolId, termId], references: [schoolId, id], onDelete: Restrict)
+  author       Membership   @relation("PacingNoteAuthor", fields: [schoolId, authorMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, termId, classSubjectId])
 }
 
 // ─── Learners ──────────────────────────────────────────────

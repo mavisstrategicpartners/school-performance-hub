@@ -145,9 +145,40 @@ resets are user-global auth events and are not written to a school's audit log.
 - "Today" is the school's calendar date in `School.timezone` (`src/lib/dates.ts`), never the
   server's. Teachers mark only today's lessons; marking again the same day replaces the record
   and is audited as `lessonRecord.update` with before/after.
+- Term weeks run Monday to Sunday; week 1 is the week the term starts in, even mid-week.
 - Screens: `/teacher/today` for anyone who teaches; `/teacher` (the Teacher's home) shows the same.
-- **Not yet built:** topic entry (HOD for their department, Admin) and CSV import, the teacher's
-  own pacing view, and relief teachers marking lessons (week 6).
+  The topic picker lists every uncovered topic of the term in plan order (a class may be ahead).
+- **Topic entry:** `/admin/curriculum` (every subject) and `/hod/curriculum` (own departments'
+  subjects), via `src/server/db/curriculumTopic.ts`. Topics are unique per term, subject, grade
+  and title; they are archived, never deleted. Audited as `curriculumTopic.create` / `.archive`.
+- **Pacing** (`/teacher/pacing`, own classes only; never the School Admin, G-19): per class and
+  subject, distinct topics done vs topics planned. Rule in `src/server/services/pacing.ts`:
+  Behind if fewer done than planned for the weeks before this one, Ahead if more than planned up
+  to and including this week, otherwise On pace. A topic counts as done for the class whoever
+  taught the lesson.
+- **Not yet built:** CSV import of topics, relief teachers marking lessons (week 6).
+
+## HOD pacing dashboard (week 5)
+
+- **Weeks behind:** the number of finished weeks (before this one) whose cumulative plan is more
+  than the class has done. It is 0 exactly when the pace is not Behind. `weeksBehind()` and
+  `alertOf()` live in `src/server/services/pacing.ts`.
+- **Alert rule (provisional, pending MSP):** amber at 1 week behind, red at 2 or more, green
+  otherwise. The thresholds are `ALERT_THRESHOLDS` in that file and nowhere else.
+- **Screens:** `/hod/pacing` (own departments; can(): `dashboard.read`) and `/principal/pacing`
+  (every department, with a department filter), red first. Each row opens a detail page
+  (`/hod/pacing/[id]`, `/principal/pacing/[id]`, and `/teacher/pacing/[id]` for the teacher)
+  with the term plan, lessons not done and the comment thread. The School Admin is refused
+  (G-19).
+- **`PacingNote`:** append-only notes on one `ClassSubject` in a term, stamped with the term week.
+  `comment` and `acknowledgement` (body optional; a CHECK constraint enforces the body rule) need
+  `pacing.approve`: the HOD of the department or the Principal, never on their own classes.
+  `response` needs `pacing.respond` (the class's own teacher, matrix "Respond (own)") and only
+  after a comment or acknowledgement exists that term. Audited as `pacing.comment`,
+  `pacing.acknowledge` and `pacing.respond`. An alert counts as acknowledged for the week the
+  acknowledgement was written in.
+- **Seed:** one demo thread (HOD comment, teacher response) on Mathematics 10A, written only into a
+  school with no notes yet.
 
 ## System administration (G-21–G-27)
 
@@ -183,7 +214,10 @@ resets are user-global auth events and are not written to a school's audit log.
 
 `pnpm db:seed` writes one fictional school into the development database (refuses `sph_test` and
 production): 6 grades and classes, 20 staff, 150 learners with username logins, 120 parents,
-150 guardian links and a conflict-free 210-lesson timetable for 2027 Term 1. It creates only what
+150 guardian links and a conflict-free 210-lesson timetable for each of two terms: 2026 Term 4
+(13 Oct – 9 Dec 2026, the demo term running now) and 2027 Term 1. The demo term also has 252
+CAPS-style topics (six weeks × seven subjects × six grades) and lesson records for weeks 1–2,
+spread so every teacher's pacing shows Behind, On pace and Ahead. It creates only what
 is missing and never deletes, so re-running changes nothing. The plan is pure data in
 `prisma/seed-plan.ts`, unit-tested for shape and for no double-booking.
 
