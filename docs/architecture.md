@@ -156,7 +156,7 @@ resets are user-global auth events and are not written to a school's audit log.
   Behind if fewer done than planned for the weeks before this one, Ahead if more than planned up
   to and including this week, otherwise On pace. A topic counts as done for the class whoever
   taught the lesson.
-- **Not yet built:** CSV import of topics, relief teachers marking lessons (week 6).
+- **Not yet built:** CSV import of topics.
 
 ## HOD pacing dashboard (week 5)
 
@@ -179,6 +179,34 @@ resets are user-global auth events and are not written to a school's audit log.
   acknowledgement was written in.
 - **Seed:** one demo thread (HOD comment, teacher response) on Mathematics 10A, written only into a
   school with no notes yet.
+
+## Educator status and relief (week 6)
+
+- **`StaffStatus`:** one row per staff member per school day (`present`, `approved_leave`,
+  `duty`), recorded by the Admin office or the Principal (G-02), today only. No row means
+  present: the office records exceptions. Recording again replaces it (`staffStatus.update`).
+- **Uncovered lessons:** today's timetabled lessons whose teacher is on approved leave or duty
+  and have no relief. `lessonsNeedingCover()` in `src/server/services/relief.ts`.
+- **Suggested free teachers** (`suggestFreeTeachers()`, same file, unit-tested): role Teacher only
+  (the matrix gives only Teachers "assigned relief slots"), not the lesson's own teacher, present,
+  no lesson of their own and no relief already in that period. Ranked same subject, then same
+  department, then anyone; then fewest reliefs today, fewest lessons today, name.
+- **`ReliefAssignment`, two steps (role matrix v1.0, kept as signed):** the HOD (own department)
+  or the Principal assigns, as `pending`; the Admin confirms or declines (`relief.approve`) and
+  never initiates. A declined assignment is deleted; its audit row keeps it. Audited as
+  `relief.assign`, `relief.confirm`, `relief.decline`. `assignRelief` re-checks the suggestion
+  inside the transaction; the database refuses a second relief for a lesson and a relief teacher
+  in two places in one period (unique on `(schoolId, date, periodId, reliefMembershipId)`, which
+  is why `periodId` is copied onto the row). CHECK constraints: confirmed rows carry who and when,
+  and the relief teacher is never the absent teacher.
+- **Relief teacher:** a confirmed relief puts the lesson on their "Today's lessons" (marked
+  "Relief for …"), and `markLesson` lets them mark it (`lessonRecord.update` with
+  `reliefMembershipId`). Pacing already counts the class whoever taught it.
+- **Screens:** `/principal/relief` (whole school: status, assign), `/hod/relief` (own departments:
+  assign), `/admin/relief` (whole school: status, confirm / decline).
+- **Not yet built:** email notification to the relief teacher (they see it on their day once
+  confirmed); recording status ahead of time (leave booked for next week); a teacher on leave
+  after being assigned as relief is not re-flagged; cancelling a confirmed relief.
 
 ## System administration (G-21–G-27)
 

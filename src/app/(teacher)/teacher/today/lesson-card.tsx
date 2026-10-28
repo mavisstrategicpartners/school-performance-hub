@@ -40,6 +40,9 @@ export function LessonCard({ lesson, today }: { lesson: TodaysLesson; today: str
           <h2 id={headingId} className="font-semibold">
             {lesson.subject.name} · {lesson.class.name}
           </h2>
+          {lesson.reliefFor && (
+            <span className="text-xs text-muted-foreground">Relief for {lesson.reliefFor}</span>
+          )}
         </div>
         <StatusBadge status={record?.status ?? null} />
       </div>

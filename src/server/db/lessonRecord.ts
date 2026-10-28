@@ -35,7 +35,7 @@ const recordView = {
 // The signed-in member's own lessons today, with any record already made and, for each lesson,
 // the term's topics the class hasn't covered yet, in plan order (to pick from when marking done;
 // a class that is ahead can move on to later weeks).
-// Empty on weekends and outside a term. Lessons where they are the relief teacher join in week 6.
+// Empty on weekends and outside a term. Includes lessons they cover as confirmed relief today.
 export async function getTodaysLessons(session: SessionContext, now = new Date()) {
   const { schoolId } = tenant(session);
   const membershipId = session.membershipId;
@@ -50,10 +50,25 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
   const week = termWeek(term.startDate, date);
 
   const slots = await prisma.timetableSlot.findMany({
-    where: { schoolId, termId: term.id, day, teacherMembershipId: membershipId },
+    where: {
+      schoolId,
+      termId: term.id,
+      day,
+      OR: [
+        { teacherMembershipId: membershipId },
+        // Confirmed relief for today (week 6): the Admin has confirmed it.
+        {
+          reliefs: {
+            some: { date: dbDate(date), reliefMembershipId: membershipId, status: "confirmed" },
+          },
+        },
+      ],
+    },
     select: {
       id: true,
       classId: true,
+      teacherMembershipId: true,
+      teacher: { select: { user: { select: { name: true } } } },
       subjectId: true,
       period: { select: { name: true, startTime: true, endTime: true } },
       subject: { select: { name: true, departmentId: true } },
@@ -70,6 +85,7 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
       authorize(session, "read", {
         type: "lessonRecord",
         teacherMembershipId: membershipId,
+        reliefMembershipId: membershipId,
         departmentId,
       }),
       authorize(session, "read", { type: "curriculumTopic", departmentId }),
@@ -105,8 +121,10 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
     date,
     term,
     week,
-    lessons: slots.map(({ lessonRecords, ...slot }) => ({
+    lessons: slots.map(({ lessonRecords, teacher, teacherMembershipId, ...slot }) => ({
       ...slot,
+      // Covering for an absent colleague: whose lesson it is.
+      reliefFor: teacherMembershipId === membershipId ? null : teacher.user.name,
       record: lessonRecords[0] ?? null,
       topics: topics
         .filter((t) => t.subjectId === slot.subjectId && t.gradeId === slot.class.gradeId)
@@ -119,8 +137,8 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
 export type TodaysLesson = Awaited<ReturnType<typeof getTodaysLessons>>["lessons"][number];
 
 // Mark one of today's lessons done or not done. Marking again the same day replaces the record
-// (audited as an update with before/after). Only the lesson's own teacher may mark it (can():
-// lessonRecord.update), only for today, and never in support mode.
+// (audited as an update with before/after). Only the lesson's own teacher, or today's confirmed
+// relief teacher, may mark it (can(): lessonRecord.update), only for today, never in support mode.
 export async function markLesson(
   session: SessionContext,
   input: z.input<typeof lessonRecordInput>,
@@ -143,14 +161,19 @@ export async function markLesson(
     },
   });
   if (!slot) throw new NotFoundError("lesson");
+  const date = await schoolToday(schoolId, now);
+  const relief = await prisma.reliefAssignment.findFirst({
+    where: { schoolId, slotId: slot.id, date: dbDate(date), status: "confirmed" },
+    select: { reliefMembershipId: true },
+  });
   await authorize(session, "update", {
     type: "lessonRecord",
     teacherMembershipId: slot.teacherMembershipId,
+    reliefMembershipId: relief?.reliefMembershipId,
     departmentId: slot.subject.departmentId,
   });
   const recordedByMembershipId = session.membershipId!; // authorize() refused anyone without one
 
-  const date = await schoolToday(schoolId, now);
   const inTerm = date >= isoDate(slot.term.startDate) && date <= isoDate(slot.term.endDate);
   if (!inTerm || weekdayOf(date) !== slot.day) {
     throw new LessonRuleError("That lesson isn't on your timetable today.");

@@ -19,10 +19,16 @@ export function navFor(role: Role) {
     ...(role === "hod"
       ? [
           { href: "/hod/pacing", label: "Department pacing" },
+          { href: "/hod/relief", label: "Relief" },
           { href: "/hod/curriculum", label: "Curriculum" },
         ]
       : []),
-    ...(role === "principal" ? [{ href: "/principal/pacing", label: "School pacing" }] : []),
+    ...(role === "principal"
+      ? [
+          { href: "/principal/pacing", label: "School pacing" },
+          { href: "/principal/relief", label: "Relief" },
+        ]
+      : []),
   ];
 }
 

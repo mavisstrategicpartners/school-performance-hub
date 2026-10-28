@@ -241,6 +241,21 @@ export const lessonRecordInput = z.discriminatedUnion("status", [
     }),
 ]);
 
+// ─── Educator status and relief ────────────────────────────
+
+// Today only: the server sets the date from the school's timezone.
+export const STAFF_STATUSES = ["present", "approved_leave", "duty"] as const;
+export const staffStatusInput = z.object({
+  membershipId: z.string().trim().min(1, "Choose a staff member"),
+  status: z.enum(STAFF_STATUSES, { error: "Choose a status" }),
+  note: optionalText(200),
+});
+
+export const reliefAssignInput = z.object({
+  slotId: id,
+  reliefMembershipId: z.string().trim().min(1, "Choose a teacher"),
+});
+
 // A note on one class-subject's pacing. Who may write which kind is can()'s job (pacing.approve
 // for comment / acknowledgement, pacing.respond for response); the term and week come from today.
 export const PACING_NOTE_KINDS = ["comment", "acknowledgement", "response"] as const;

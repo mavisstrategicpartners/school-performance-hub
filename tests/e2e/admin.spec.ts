@@ -16,6 +16,7 @@ const ADMIN_ROUTES = [
   "/admin/structure",
   "/admin/teaching",
   "/admin/curriculum",
+  "/admin/relief",
   "/admin/audit",
 ];
 
