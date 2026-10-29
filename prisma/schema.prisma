@@ -69,6 +69,43 @@ enum Weekday {
   FRIDAY
 }
 
+enum LessonStatus {
+  done
+  not_done
+}
+
+// G-20 (provisional, pending MSP). Extend additively.
+enum LessonReason {
+  absent
+  school_event
+  exam
+  load_shedding
+  resource_shortage
+  other
+}
+
+// Role matrix v1.0, "Comment on / acknowledge pacing": HOD (department) and Principal comment or
+// acknowledge; the teacher responds on their own pacing.
+enum PacingNoteKind {
+  comment
+  acknowledgement
+  response
+}
+
+// Mvp-plan week 6. No StaffStatus row for a day means present: the office records exceptions.
+enum StaffStatusKind {
+  present
+  approved_leave
+  duty
+}
+
+// Role matrix v1.0: the HOD (own department) or Principal assigns (pending); the Admin confirms.
+// A declined assignment is deleted (the audit row keeps it), so the slot can be assigned again.
+enum ReliefStatus {
+  pending
+  confirmed
+}
+
 // ─── Identity ──────────────────────────────────────────────
 
 // School = Better Auth "organization" (renamed via plugin schema config)
@@ -102,6 +139,11 @@ model School {
   learners      LearnerProfile[]
   guardianLinks GuardianLink[]
   supportAccess SupportAccessSession[]
+  topics        CurriculumTopic[]
+  lessonRecords LessonRecord[]
+  pacingNotes   PacingNote[]
+  staffStatuses StaffStatus[]
+  reliefs       ReliefAssignment[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -145,12 +187,19 @@ model Membership {
   school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  departmentsHeaded Department[]    @relation("DepartmentHod")
-  classesAsRegister Class[]         @relation("ClassRegisterTeacher")
-  classSubjects     ClassSubject[]  @relation("ClassSubjectTeacher")
-  timetableSlots    TimetableSlot[] @relation("SlotTeacher")
-  learnerProfile    LearnerProfile? @relation("LearnerAccount")
-  guardianOf        GuardianLink[]  @relation("GuardianParent")
+  departmentsHeaded Department[]       @relation("DepartmentHod")
+  classesAsRegister Class[]            @relation("ClassRegisterTeacher")
+  classSubjects     ClassSubject[]     @relation("ClassSubjectTeacher")
+  timetableSlots    TimetableSlot[]    @relation("SlotTeacher")
+  learnerProfile    LearnerProfile?    @relation("LearnerAccount")
+  guardianOf        GuardianLink[]     @relation("GuardianParent")
+  lessonsRecorded   LessonRecord[]     @relation("LessonRecordedBy")
+  pacingNotes       PacingNote[]       @relation("PacingNoteAuthor")
+  staffStatuses     StaffStatus[]      @relation("StaffStatusOf")
+  statusesRecorded  StaffStatus[]      @relation("StaffStatusRecordedBy")
+  absences          ReliefAssignment[] @relation("ReliefAbsentTeacher")
+  reliefsTaught     ReliefAssignment[] @relation("ReliefTeacher")
+  reliefsAssigned   ReliefAssignment[] @relation("ReliefAssignedBy")
 
   @@unique([schoolId, userId])
   @@unique([schoolId, id])
@@ -325,8 +374,9 @@ model Grade {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  school  School  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  school  School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   classes Class[]
+  topics  CurriculumTopic[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, id])
@@ -360,10 +410,11 @@ model Subject {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  school        School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  department    Department      @relation(fields: [schoolId, departmentId], references: [schoolId, id], onDelete: Restrict)
+  school        School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  department    Department        @relation(fields: [schoolId, departmentId], references: [schoolId, id], onDelete: Restrict)
   classSubjects ClassSubject[]
   slots         TimetableSlot[]
+  topics        CurriculumTopic[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, id])
@@ -409,6 +460,8 @@ model ClassSubject {
   subject Subject     @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Restrict)
   teacher Membership? @relation("ClassSubjectTeacher", fields: [teacherMembershipId], references: [id], onDelete: SetNull)
 
+  pacingNotes PacingNote[]
+
   @@unique([classId, subjectId])
   @@unique([schoolId, id])
   @@index([schoolId, teacherMembershipId])
@@ -425,8 +478,10 @@ model Term {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  school School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  slots  TimetableSlot[]
+  school      School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slots       TimetableSlot[]
+  topics      CurriculumTopic[]
+  pacingNotes PacingNote[]
 
   @@unique([schoolId, academicYear, number])
   @@unique([schoolId, id])
@@ -447,8 +502,9 @@ model TimetablePeriod {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  school School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  slots  TimetableSlot[]
+  school  School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slots   TimetableSlot[]
+  reliefs ReliefAssignment[]
 
   @@unique([schoolId, sortOrder])
   @@unique([schoolId, name])
@@ -476,12 +532,99 @@ model TimetableSlot {
   teacher Membership      @relation("SlotTeacher", fields: [schoolId, teacherMembershipId], references: [schoolId, id], onDelete: Restrict)
   period  TimetablePeriod @relation(fields: [schoolId, periodId], references: [schoolId, id], onDelete: Restrict)
 
+  lessonRecords LessonRecord[]
+  reliefs       ReliefAssignment[]
+
   // No double-booking: a class, and a teacher, can each be in only one place per period.
   @@unique([schoolId, termId, day, periodId, classId])
   @@unique([schoolId, termId, day, periodId, teacherMembershipId])
   @@unique([schoolId, id])
   @@index([schoolId, termId, teacherMembershipId])
   @@index([schoolId, termId, classId])
+}
+
+// ─── Curriculum ────────────────────────────────────────────
+
+// What should be taught: a topic for a subject and grade, planned for one week of a term
+// (week 1 = the week the term starts). Entered by the HOD for their department, or the Admin.
+model CurriculumTopic {
+  id          String    @id @default(cuid())
+  schoolId    String
+  subjectId   String
+  gradeId     String
+  termId      String
+  week        Int // 1-based week of the term
+  sortOrder   Int       @default(0) // order within the week
+  title       String
+  description String?
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  school        School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  subject       Subject        @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Restrict)
+  grade         Grade          @relation(fields: [schoolId, gradeId], references: [schoolId, id], onDelete: Restrict)
+  term          Term           @relation(fields: [schoolId, termId], references: [schoolId, id], onDelete: Restrict)
+  lessonRecords LessonRecord[]
+
+  // No duplicate topic for the same subject, grade and term (keeps the seed and CSV import idempotent)
+  @@unique([schoolId, termId, subjectId, gradeId, title])
+  @@unique([schoolId, id])
+  @@index([schoolId, subjectId, gradeId, termId, week])
+}
+
+// What happened: one timetable slot on one date, marked by the teacher (or, from week 6, the
+// relief teacher). One record per slot per date. From week 7, only a verified missed-lesson
+// report changes a record the teacher has marked (standing rule 3).
+//   status done     → topicId optional (the topic covered); reason and recoveryDate null
+//   status not_done → reason and recoveryDate required (checked in src/server/db/lessonRecord.ts)
+model LessonRecord {
+  id                     String        @id @default(cuid())
+  schoolId               String
+  slotId                 String
+  date                   DateTime      @db.Date
+  status                 LessonStatus
+  // Optional → simple FK; same-school, subject, grade and term checked in src/server/db/
+  topicId                String?
+  reason                 LessonReason?
+  reasonNote             String?
+  recoveryDate           DateTime?     @db.Date
+  recordedByMembershipId String
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  school     School           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slot       TimetableSlot    @relation(fields: [schoolId, slotId], references: [schoolId, id], onDelete: Restrict)
+  topic      CurriculumTopic? @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  recordedBy Membership       @relation("LessonRecordedBy", fields: [schoolId, recordedByMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, slotId, date])
+  @@unique([schoolId, id])
+  @@index([schoolId, date])
+  @@index([schoolId, topicId])
+}
+
+// A note on the pacing of one class and subject (ClassSubject) in a term: an HOD or Principal
+// comment or acknowledgement, or the teacher's response. Append-only: never edited or deleted.
+//   comment, response → body required; acknowledgement → body optional (CHECK in the migration)
+model PacingNote {
+  id                 String         @id @default(cuid())
+  schoolId           String
+  classSubjectId     String
+  termId             String
+  week               Int // term week when written
+  kind               PacingNoteKind
+  body               String?
+  authorMembershipId String
+  createdAt          DateTime       @default(now())
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  classSubject ClassSubject @relation(fields: [schoolId, classSubjectId], references: [schoolId, id], onDelete: Restrict)
+  term         Term         @relation(fields: [schoolId, termId], references: [schoolId, id], onDelete: Restrict)
+  author       Membership   @relation("PacingNoteAuthor", fields: [schoolId, authorMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, termId, classSubjectId])
 }
 
 // ─── Learners ──────────────────────────────────────────────
@@ -527,4 +670,60 @@ model GuardianLink {
   @@unique([schoolId, learnerId, parentMembershipId])
   @@unique([schoolId, id])
   @@index([schoolId, parentMembershipId])
+}
+
+// ─── Educator status and relief (week 6) ───────────────────
+
+// One staff member's status on one school day, recorded by the Admin office or the Principal
+// (G-02). Unique per member per day; recording again replaces it (audited before/after).
+model StaffStatus {
+  id                     String          @id @default(cuid())
+  schoolId               String
+  membershipId           String
+  date                   DateTime        @db.Date
+  status                 StaffStatusKind
+  note                   String?
+  recordedByMembershipId String
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  school     School     @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  member     Membership @relation("StaffStatusOf", fields: [schoolId, membershipId], references: [schoolId, id], onDelete: Restrict)
+  recordedBy Membership @relation("StaffStatusRecordedBy", fields: [schoolId, recordedByMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, membershipId, date])
+  @@unique([schoolId, id])
+  @@index([schoolId, date])
+}
+
+// A relief teacher covering one timetable slot on one date for its absent teacher. periodId is
+// copied from the slot so the database can refuse a relief teacher in two places at once.
+model ReliefAssignment {
+  id                      String       @id @default(cuid())
+  schoolId                String
+  date                    DateTime     @db.Date
+  slotId                  String
+  periodId                String
+  absentMembershipId      String
+  reliefMembershipId      String
+  status                  ReliefStatus @default(pending)
+  assignedByMembershipId  String
+  // Set only from the confirming Admin's own session (src/server/db/relief.ts); no FK
+  confirmedByMembershipId String?
+  confirmedAt             DateTime?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  school     School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slot       TimetableSlot   @relation(fields: [schoolId, slotId], references: [schoolId, id], onDelete: Restrict)
+  period     TimetablePeriod @relation(fields: [schoolId, periodId], references: [schoolId, id], onDelete: Restrict)
+  absent     Membership      @relation("ReliefAbsentTeacher", fields: [schoolId, absentMembershipId], references: [schoolId, id], onDelete: Restrict)
+  relief     Membership      @relation("ReliefTeacher", fields: [schoolId, reliefMembershipId], references: [schoolId, id], onDelete: Restrict)
+  assignedBy Membership      @relation("ReliefAssignedBy", fields: [schoolId, assignedByMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  // One relief per slot per day, and a relief teacher in one place per period.
+  @@unique([schoolId, slotId, date])
+  @@unique([schoolId, date, periodId, reliefMembershipId])
+  @@unique([schoolId, id])
+  @@index([schoolId, date])
 }

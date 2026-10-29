@@ -6,7 +6,7 @@ export default function HODHomePage() {
   return (
     <RoleHome
       role="hod"
-      comingNext="The department pacing dashboard arrives in week 5. Your timetable is ready now."
+      comingNext="Department pacing shows which classes are red, amber or green this week. Open a class to comment or acknowledge."
     />
   );
 }

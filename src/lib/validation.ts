@@ -187,3 +187,85 @@ export const integrationInput = z.object({
   ownerContact: optionalText(200),
   notes: optionalText(1000),
 });
+
+// ─── Curriculum ────────────────────────────────────────────
+
+// G-20 (provisional, pending MSP). Values match the Postgres LessonReason enum.
+export const LESSON_REASONS = [
+  "absent",
+  "school_event",
+  "exam",
+  "load_shedding",
+  "resource_shortage",
+  "other",
+] as const;
+export type LessonReason = (typeof LESSON_REASONS)[number];
+export const LESSON_REASON_LABELS: Record<LessonReason, string> = {
+  absent: "I was absent",
+  school_event: "School event",
+  exam: "Exams",
+  load_shedding: "Load shedding",
+  resource_shortage: "No resources",
+  other: "Other",
+};
+
+export const curriculumTopicInput = z.object({
+  termId: id,
+  subjectId: id,
+  gradeId: id,
+  week: z.coerce.number().int().min(1, "Week starts at 1").max(20),
+  title: z.string().trim().min(2, "Give the topic a title").max(120),
+  description: optionalText(500),
+});
+
+const isoDate = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date");
+
+// Marking one of today's lessons. The date is never input: the server uses today in the school's
+// timezone. "Recovery after today" is checked there too, because "today" depends on that timezone.
+export const lessonRecordInput = z.discriminatedUnion("status", [
+  z.object({ slotId: id, status: z.literal("done"), topicId: optionalId }),
+  z
+    .object({
+      slotId: id,
+      status: z.literal("not_done"),
+      reason: z.enum(LESSON_REASONS, { error: "Pick a reason" }),
+      reasonNote: optionalText(300),
+      recoveryDate: isoDate,
+    })
+    .refine((r) => r.reason !== "other" || !!r.reasonNote, {
+      message: "Say briefly what happened",
+      path: ["reasonNote"],
+    }),
+]);
+
+// ─── Educator status and relief ────────────────────────────
+
+// Today only: the server sets the date from the school's timezone.
+export const STAFF_STATUSES = ["present", "approved_leave", "duty"] as const;
+export const staffStatusInput = z.object({
+  membershipId: z.string().trim().min(1, "Choose a staff member"),
+  status: z.enum(STAFF_STATUSES, { error: "Choose a status" }),
+  note: optionalText(200),
+});
+
+export const reliefAssignInput = z.object({
+  slotId: id,
+  reliefMembershipId: z.string().trim().min(1, "Choose a teacher"),
+});
+
+// A note on one class-subject's pacing. Who may write which kind is can()'s job (pacing.approve
+// for comment / acknowledgement, pacing.respond for response); the term and week come from today.
+export const PACING_NOTE_KINDS = ["comment", "acknowledgement", "response"] as const;
+export const pacingNoteInput = z
+  .object({
+    classSubjectId: id,
+    kind: z.enum(PACING_NOTE_KINDS),
+    body: optionalText(1000),
+  })
+  .refine((n) => n.kind === "acknowledgement" || !!n.body, {
+    message: "Write a note first",
+    path: ["body"],
+  });

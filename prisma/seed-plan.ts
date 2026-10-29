@@ -141,6 +141,153 @@ export const TERM = {
   endDate: "2027-03-27",
 };
 
+// The demo term: running now (late Oct 2026), so "Today's lessons" and pacing have data in a
+// demo. Dates approximate the 2026 public-school calendar. It reuses the 2027 classes and the
+// same timetable as Term 1 2027.
+export const DEMO_TERM = {
+  academicYear: 2026,
+  number: 4,
+  name: "Term 4",
+  startDate: "2026-10-13",
+  endDate: "2026-12-09",
+};
+export const TERMS = [DEMO_TERM, TERM];
+
+// Lessons before this date (the Friday of week 2) are already marked in the demo history.
+export const DEMO_HISTORY_THROUGH = "2026-10-23";
+
+// CAPS-style Term 4 work schedule, one topic per week for weeks 1–6 (exams follow). Senior Phase
+// (Grades 7–9) and FET (Grades 10–12) differ; grades in a phase share titles. Invented summaries
+// in the CAPS shape, not the official ATP.
+export const CURRICULUM: Record<string, { senior: string[]; fet: string[] }> = {
+  "English Home Language": {
+    senior: [
+      "Novel study: plot and character",
+      "Poetry: figurative language",
+      "Transactional writing: formal letter",
+      "Language: active and passive voice",
+      "Short stories: theme and setting",
+      "Revision: comprehension and summary",
+    ],
+    fet: [
+      "Novel: themes and contextual questions",
+      "Poetry: unseen poem analysis",
+      "Transactional writing: formal letter and CV",
+      "Critical language awareness",
+      "Argumentative essay",
+      "Exam revision: Paper 1",
+    ],
+  },
+  "isiZulu First Additional Language": {
+    senior: [
+      "Short stories: reading and comprehension",
+      "Poetry: imagery and sound devices",
+      "Writing: friendly letter",
+      "Language: noun classes and concords",
+      "Oral: prepared speech",
+      "Revision: comprehension and summary",
+    ],
+    fet: [
+      "Novel: character and conflict",
+      "Poetry: themes and tone",
+      "Writing: formal letter",
+      "Language: tenses and moods",
+      "Oral: unprepared speech",
+      "Exam revision: Paper 1",
+    ],
+  },
+  Mathematics: {
+    senior: [
+      "Transformation geometry",
+      "Geometry of 3D objects",
+      "Data handling: collecting and organising data",
+      "Data handling: representing and interpreting data",
+      "Probability",
+      "Revision: algebraic expressions and equations",
+    ],
+    fet: [
+      "Statistics: measures of central tendency",
+      "Statistics: measures of dispersion",
+      "Probability: Venn diagrams",
+      "Probability: tree diagrams and contingency tables",
+      "Finance: growth and decay",
+      "Exam revision: Papers 1 and 2",
+    ],
+  },
+  "Life Orientation": {
+    senior: [
+      "Study skills and exam preparation",
+      "Goal setting and self-concept",
+      "Community service project",
+      "Physical education: recreational activities",
+      "Health: substance abuse",
+      "Constitutional rights and responsibilities",
+    ],
+    fet: [
+      "Study skills and exam preparation",
+      "Careers: subject choices and study funding",
+      "Social and environmental responsibility",
+      "Physical education: fitness programme",
+      "Health: lifestyle diseases",
+      "Democracy and human rights",
+    ],
+  },
+  "Physical Sciences": {
+    senior: [
+      "The solar system",
+      "Earth's position and the seasons",
+      "The Moon and tides",
+      "Space exploration",
+      "Revision: electric circuits",
+      "Revision: matter and materials",
+    ],
+    fet: [
+      "Chemical change: reaction rates",
+      "Chemical equilibrium",
+      "Acids and bases",
+      "Redox reactions",
+      "Electrochemical cells",
+      "Exam revision: Paper 2 (chemistry)",
+    ],
+  },
+  "Life Sciences": {
+    senior: [
+      "Ecosystems and food webs",
+      "Biodiversity and classification",
+      "Photosynthesis and respiration",
+      "Human impact on the environment",
+      "Variation and natural selection",
+      "Revision: cells and systems",
+    ],
+    fet: [
+      "Human impact: water and food security",
+      "Biodiversity loss and conservation",
+      "Population ecology",
+      "Evolution by natural selection",
+      "Human evolution",
+      "Exam revision: Paper 1",
+    ],
+  },
+  Geography: {
+    senior: [
+      "Map skills: scale and direction",
+      "Climate regions of South Africa",
+      "Population growth and movement",
+      "Settlement: rural and urban",
+      "Natural resources and conservation",
+      "Revision: map work",
+    ],
+    fet: [
+      "Mapwork: topographic map interpretation",
+      "Geographical information systems (GIS)",
+      "Settlement: urban structure",
+      "Economic geography of South Africa",
+      "Development geography",
+      "Exam revision: climate and geomorphology",
+    ],
+  },
+};
+
 export const PERIODS = [
   { name: "Period 1", sortOrder: 1, startTime: "07:45", endTime: "08:40", isTeaching: true },
   { name: "Period 2", sortOrder: 2, startTime: "08:40", endTime: "09:35", isTeaching: true },
@@ -284,6 +431,103 @@ export function buildSeedPlan() {
 }
 
 export type SeedPlan = ReturnType<typeof buildSeedPlan>;
+
+// ── Curriculum (demo term) ──
+
+const DAY_MS = 86_400_000;
+const utc = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+// How many topics each class-subject has covered by the end of week 2. Cycles so every teacher
+// with three classes shows a mix of Behind (0, 1), On pace (2, 3) and Ahead (4).
+const COVERED = [2, 3, 1, 4, 2, 0];
+const MISSED_REASONS = ["load_shedding", "school_event", "absent"] as const;
+
+export function buildCurriculumPlan(plan: SeedPlan) {
+  const topics = GRADES.flatMap((g) =>
+    SUBJECTS.flatMap((s) =>
+      CURRICULUM[s.name][g.sortOrder <= 9 ? "senior" : "fet"].map((title, w) => ({
+        grade: g.name,
+        subject: s.name,
+        week: w + 1,
+        title,
+      })),
+    ),
+  );
+
+  // School days of the demo term up to the end of the history, with their timetable weekday.
+  const days: { date: string; day: (typeof WEEKDAYS)[number] }[] = [];
+  for (
+    let d = utc(DEMO_TERM.startDate);
+    d <= utc(DEMO_HISTORY_THROUGH);
+    d = new Date(d.getTime() + DAY_MS)
+  ) {
+    const wd = d.getUTCDay();
+    if (wd >= 1 && wd <= 5) days.push({ date: iso(d), day: WEEKDAYS[wd - 1] });
+  }
+
+  // For each class-subject, its lessons in date order. Topics are marked done on every second
+  // lesson; classes that are behind also have one lesson marked not done, recovered later.
+  const records = CLASSES.flatMap((c, ci) =>
+    SUBJECTS.flatMap((s, si) => {
+      const lessons = days.flatMap(({ date, day }) =>
+        plan.slots
+          .filter((sl) => sl.class === c.name && sl.subject === s.name && sl.day === day)
+          .map((sl) => ({ date, day, periodSort: sl.periodSort, teacherKey: sl.teacherKey })),
+      );
+      const covered = COVERED[(ci + si) % COVERED.length];
+      const done = Array.from({ length: covered }, (_, i) => ({
+        ...lessons[i * 2],
+        class: c.name,
+        subject: s.name,
+        grade: c.grade,
+        status: "done" as const,
+        topicWeek: i + 1,
+      }));
+      const missed =
+        covered < 2
+          ? [
+              {
+                ...lessons[1],
+                class: c.name,
+                subject: s.name,
+                grade: c.grade,
+                status: "not_done" as const,
+                reason: MISSED_REASONS[(ci + si) % MISSED_REASONS.length],
+                recoveryDate: lessons[3].date,
+              },
+            ]
+          : [];
+      return [...done, ...missed];
+    }),
+  );
+
+  return { topics, records };
+}
+
+// One demo thread on a red class (Mathematics 10A has nothing done by week 3), so the HOD and the
+// teacher see a conversation on first sign-in. The seed writes it only into a school with no
+// pacing notes yet. Times are fixed so the thread keeps its order.
+export const DEMO_PACING_NOTES = [
+  {
+    class: "10A",
+    subject: "Mathematics",
+    week: 3,
+    kind: "comment",
+    authorKey: "hod-1",
+    body: "10A hasn't started the term's topics yet. What happened, and what support do you need to catch up?",
+    createdAt: "2026-10-26T11:00:00.000Z",
+  },
+  {
+    class: "10A",
+    subject: "Mathematics",
+    week: 3,
+    kind: "response",
+    authorKey: "teacher-4",
+    body: "Load shedding took two lessons in week 1. I'm running an extra lesson on Thursday afternoon to catch up.",
+    createdAt: "2026-10-26T13:30:00.000Z",
+  },
+] as const;
 
 // ── Platform (dev only) ──
 // The dev seed's system administrator (G-23): created directly by the seed, never through

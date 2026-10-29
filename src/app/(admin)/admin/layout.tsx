@@ -9,6 +9,8 @@ const NAV = [
   { href: "/admin/structure", label: "Grades & classes" },
   { href: "/admin/teaching", label: "Teaching" },
   { href: "/admin/timetable", label: "Timetable" },
+  { href: "/admin/curriculum", label: "Curriculum" },
+  { href: "/admin/relief", label: "Relief" },
   { href: "/admin/audit", label: "Audit log" },
 ];
 

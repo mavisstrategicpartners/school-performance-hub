@@ -17,7 +17,7 @@ import {
 const HEADING: Record<keyof typeof HOME, string> = {
   learner: "Learner home",
   parent: "Parent home",
-  teacher: "Teacher home",
+  teacher: "Today's lessons",
   hod: "HOD home",
   principal: "Principal home",
   admin: ADMIN.school, // the admin overview is titled with the school name

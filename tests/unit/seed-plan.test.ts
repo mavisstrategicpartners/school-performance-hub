@@ -2,11 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import {
   CLASSES,
+  CURRICULUM,
+  DEMO_PACING_NOTES,
+  DEMO_TERM,
+  DEPARTMENTS,
   GRADES,
   INTEGRATION_REGISTER,
   PERIODS,
   PLATFORM_ADMIN,
   SUBJECTS,
+  TERM,
+  buildCurriculumPlan,
   buildSeedPlan,
 } from "../../prisma/seed-plan";
 
@@ -77,6 +83,64 @@ describe("seed plan (fictional)", () => {
     const teaching = new Set(plan.slots.map((s) => s.teacherKey));
     const pool = plan.staff.filter((s) => s.role === "teacher" && !teaching.has(s.key));
     expect(pool.length).toBe(4);
+  });
+});
+
+describe("seed plan: curriculum (demo term)", () => {
+  const { topics, records } = buildCurriculumPlan(plan);
+
+  it("covers today's demo date with a term that is separate from Term 1 2027", () => {
+    expect(DEMO_TERM.startDate <= "2026-10-27" && "2026-10-27" <= DEMO_TERM.endDate).toBe(true);
+    expect(DEMO_TERM.endDate < TERM.startDate).toBe(true);
+  });
+
+  it("plans six weekly topics for every subject in every grade, none duplicated", () => {
+    expect(topics).toHaveLength(GRADES.length * SUBJECTS.length * 6);
+    expect(new Set(topics.map((t) => `${t.grade}|${t.subject}|${t.title}`)).size).toBe(
+      topics.length,
+    );
+    expect(SUBJECTS.every((s) => CURRICULUM[s.name])).toBe(true);
+  });
+
+  it("only records lessons that are on the timetable, before the demo week, once each", () => {
+    const onTimetable = new Set(
+      plan.slots.map((s) => `${s.class}|${s.subject}|${s.day}|${s.periodSort}|${s.teacherKey}`),
+    );
+    expect(
+      records.every((r) =>
+        onTimetable.has(`${r.class}|${r.subject}|${r.day}|${r.periodSort}|${r.teacherKey}`),
+      ),
+    ).toBe(true);
+    expect(records.every((r) => r.date >= DEMO_TERM.startDate && r.date <= "2026-10-23")).toBe(
+      true,
+    );
+    const keys = records.map((r) => `${r.class}|${r.day}|${r.periodSort}|${r.date}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("gives not-done lessons a reason and a later recovery date", () => {
+    const missed = records.filter((r) => r.status === "not_done");
+    expect(missed.length).toBeGreaterThan(0);
+    expect(missed.every((r) => r.reason && r.recoveryDate > r.date)).toBe(true);
+  });
+
+  it("seeds a pacing thread on a red class: the department's HOD asks, its teacher responds", () => {
+    const [comment, response] = DEMO_PACING_NOTES;
+    const subject = SUBJECTS.find((s) => s.name === comment.subject)!;
+    const hodKey = DEPARTMENTS.find((d) => d.name === subject.department)!.hodKey;
+    const teacherKey = plan.classSubjects.find(
+      (c) => c.class === comment.class && c.subject === comment.subject,
+    )!.teacherKey;
+    expect([comment.kind, comment.authorKey]).toEqual(["comment", hodKey]);
+    expect([response.kind, response.authorKey]).toEqual(["response", teacherKey]);
+    expect([response.class, response.subject]).toEqual([comment.class, comment.subject]);
+    expect(response.createdAt > comment.createdAt).toBe(true);
+    // Nothing done for that class and subject, so it is red in week 3.
+    expect(
+      records.filter(
+        (r) => r.class === comment.class && r.subject === comment.subject && r.status === "done",
+      ),
+    ).toEqual([]);
   });
 });
 

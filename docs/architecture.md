@@ -136,6 +136,78 @@ resets are user-global auth events and are not written to a school's audit log.
 - School Admin creates learners and links guardians. Admin and Principal see the roster; teachers
   and HODs see only classes they or their department teach; parents and learners get no lists.
 
+## Curriculum tracker (week 4)
+
+- `CurriculumTopic`: a topic for a subject and grade, planned for a 1-based week of a term.
+  `LessonRecord`: one timetable slot on one date, `done` (optionally with the topic covered) or
+  `not_done` with a G-20 reason and a recovery date. Unique per `(schoolId, slotId, date)`; a
+  CHECK constraint enforces the done / not-done shape and recovery after the lesson date.
+- "Today" is the school's calendar date in `School.timezone` (`src/lib/dates.ts`), never the
+  server's. Teachers mark only today's lessons; marking again the same day replaces the record
+  and is audited as `lessonRecord.update` with before/after.
+- Term weeks run Monday to Sunday; week 1 is the week the term starts in, even mid-week.
+- Screens: `/teacher/today` for anyone who teaches; `/teacher` (the Teacher's home) shows the same.
+  The topic picker lists every uncovered topic of the term in plan order (a class may be ahead).
+- **Topic entry:** `/admin/curriculum` (every subject) and `/hod/curriculum` (own departments'
+  subjects), via `src/server/db/curriculumTopic.ts`. Topics are unique per term, subject, grade
+  and title; they are archived, never deleted. Audited as `curriculumTopic.create` / `.archive`.
+- **Pacing** (`/teacher/pacing`, own classes only; never the School Admin, G-19): per class and
+  subject, distinct topics done vs topics planned. Rule in `src/server/services/pacing.ts`:
+  Behind if fewer done than planned for the weeks before this one, Ahead if more than planned up
+  to and including this week, otherwise On pace. A topic counts as done for the class whoever
+  taught the lesson.
+- **Not yet built:** CSV import of topics.
+
+## HOD pacing dashboard (week 5)
+
+- **Weeks behind:** the number of finished weeks (before this one) whose cumulative plan is more
+  than the class has done. It is 0 exactly when the pace is not Behind. `weeksBehind()` and
+  `alertOf()` live in `src/server/services/pacing.ts`.
+- **Alert rule (provisional, pending MSP):** amber at 1 week behind, red at 2 or more, green
+  otherwise. The thresholds are `ALERT_THRESHOLDS` in that file and nowhere else.
+- **Screens:** `/hod/pacing` (own departments; can(): `dashboard.read`) and `/principal/pacing`
+  (every department, with a department filter), red first. Each row opens a detail page
+  (`/hod/pacing/[id]`, `/principal/pacing/[id]`, and `/teacher/pacing/[id]` for the teacher)
+  with the term plan, lessons not done and the comment thread. The School Admin is refused
+  (G-19).
+- **`PacingNote`:** append-only notes on one `ClassSubject` in a term, stamped with the term week.
+  `comment` and `acknowledgement` (body optional; a CHECK constraint enforces the body rule) need
+  `pacing.approve`: the HOD of the department or the Principal, never on their own classes.
+  `response` needs `pacing.respond` (the class's own teacher, matrix "Respond (own)") and only
+  after a comment or acknowledgement exists that term. Audited as `pacing.comment`,
+  `pacing.acknowledge` and `pacing.respond`. An alert counts as acknowledged for the week the
+  acknowledgement was written in.
+- **Seed:** one demo thread (HOD comment, teacher response) on Mathematics 10A, written only into a
+  school with no notes yet.
+
+## Educator status and relief (week 6)
+
+- **`StaffStatus`:** one row per staff member per school day (`present`, `approved_leave`,
+  `duty`), recorded by the Admin office or the Principal (G-02), today only. No row means
+  present: the office records exceptions. Recording again replaces it (`staffStatus.update`).
+- **Uncovered lessons:** today's timetabled lessons whose teacher is on approved leave or duty
+  and have no relief. `lessonsNeedingCover()` in `src/server/services/relief.ts`.
+- **Suggested free teachers** (`suggestFreeTeachers()`, same file, unit-tested): role Teacher only
+  (the matrix gives only Teachers "assigned relief slots"), not the lesson's own teacher, present,
+  no lesson of their own and no relief already in that period. Ranked same subject, then same
+  department, then anyone; then fewest reliefs today, fewest lessons today, name.
+- **`ReliefAssignment`, two steps (role matrix v1.0, kept as signed):** the HOD (own department)
+  or the Principal assigns, as `pending`; the Admin confirms or declines (`relief.approve`) and
+  never initiates. A declined assignment is deleted; its audit row keeps it. Audited as
+  `relief.assign`, `relief.confirm`, `relief.decline`. `assignRelief` re-checks the suggestion
+  inside the transaction; the database refuses a second relief for a lesson and a relief teacher
+  in two places in one period (unique on `(schoolId, date, periodId, reliefMembershipId)`, which
+  is why `periodId` is copied onto the row). CHECK constraints: confirmed rows carry who and when,
+  and the relief teacher is never the absent teacher.
+- **Relief teacher:** a confirmed relief puts the lesson on their "Today's lessons" (marked
+  "Relief for …"), and `markLesson` lets them mark it (`lessonRecord.update` with
+  `reliefMembershipId`). Pacing already counts the class whoever taught it.
+- **Screens:** `/principal/relief` (whole school: status, assign), `/hod/relief` (own departments:
+  assign), `/admin/relief` (whole school: status, confirm / decline).
+- **Not yet built:** email notification to the relief teacher (they see it on their day once
+  confirmed); recording status ahead of time (leave booked for next week); a teacher on leave
+  after being assigned as relief is not re-flagged; cancelling a confirmed relief.
+
 ## System administration (G-21–G-27)
 
 > **MVP expansion note:** system_admin is a deliberate MVP expansion beyond the MVP Development
@@ -170,7 +242,10 @@ resets are user-global auth events and are not written to a school's audit log.
 
 `pnpm db:seed` writes one fictional school into the development database (refuses `sph_test` and
 production): 6 grades and classes, 20 staff, 150 learners with username logins, 120 parents,
-150 guardian links and a conflict-free 210-lesson timetable for 2027 Term 1. It creates only what
+150 guardian links and a conflict-free 210-lesson timetable for each of two terms: 2026 Term 4
+(13 Oct – 9 Dec 2026, the demo term running now) and 2027 Term 1. The demo term also has 252
+CAPS-style topics (six weeks × seven subjects × six grades) and lesson records for weeks 1–2,
+spread so every teacher's pacing shows Behind, On pace and Ahead. It creates only what
 is missing and never deletes, so re-running changes nothing. The plan is pure data in
 `prisma/seed-plan.ts`, unit-tested for shape and for no double-booking.
 
@@ -194,9 +269,11 @@ container (inbox at http://localhost:8025). It never sends to `.internal` addres
    - `Department.hodMembershipId`
    - `Class.registerTeacherMembershipId`
    - `ClassSubject.teacherMembershipId`
+   - `LessonRecord.topicId`
 
-   The same-school (and role) check for them is `assertSchoolMember()` in
-   `src/server/db/links.ts`, tested in `tests/integration/data-layer.test.ts`.
+   The same-school (and role) check for the first three is `assertSchoolMember()` in
+   `src/server/db/links.ts`, tested in `tests/integration/data-layer.test.ts`. `markLesson()`
+   checks the topic's school, subject, grade and term (`tests/integration/lesson-records.test.ts`).
 
 2. **`Membership.role` is a Postgres enum.** Better Auth can store several comma-separated roles
    in one member row; the MVP uses exactly one role per membership, so the enum is kept. Revisit if

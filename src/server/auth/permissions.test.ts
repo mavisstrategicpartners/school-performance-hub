@@ -230,7 +230,8 @@ const cases: Case[] = [
   ["teacher", "read", "pacingTeacher", true], ["teacher", "approve", "pacingTeacher", false], ["hod", "approve", "pacingTeacher", true],
   ["hod", "approve", "pacingD2", false], ["hod", "read", "pacingD2", false], ["hod", "approve", "pacingHod", false],
   ["principal", "approve", "pacingHod", true], ["principal", "approve", "pacingD2", true], ["admin", "approve", "pacingTeacher", false],
-  ["admin", "read", "pacingTeacher", false],
+  ["admin", "read", "pacingTeacher", false], ["teacher", "respond", "pacingTeacher", true], ["teacher", "respond", "pacingD2", false],
+  ["hod", "respond", "pacingHod", true], ["hod", "respond", "pacingTeacher", false], ["admin", "respond", "pacingTeacher", false],
   // ── Staff status & relief ──
   ["admin", "create", "statusTeacher", true], ["principal", "update", "statusTeacher", true], ["teacher", "update", "statusTeacher", false],
   ["hod", "create", "statusTeacher", false], ["teacher", "read", "statusTeacher", true], ["teacher", "read", "statusD2", false],

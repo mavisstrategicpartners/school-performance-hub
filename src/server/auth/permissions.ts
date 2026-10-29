@@ -282,6 +282,8 @@ function canInSchool(actor: Actor, action: Action, resource: SchoolResource): bo
       // Comment / acknowledge: HOD for their department, Principal anywhere; never on your own pacing.
       if (action === "approve")
         return !own && (headsDept(actor, resource.departmentId) || is(actor, "principal"));
+      // Respond: the teacher, on their own pacing only.
+      if (action === "respond") return TEACHING.includes(actor.role) && own;
       return false;
     }
 
