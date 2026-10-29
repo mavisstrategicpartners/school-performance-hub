@@ -106,6 +106,14 @@ enum ReliefStatus {
   confirmed
 }
 
+// Mvp-plan week 7. open → the HOD (or Principal) decides: upheld (the lesson did not take place,
+// and the lesson record says so) or dismissed (it did; the record is left as it was).
+enum MissedLessonCaseStatus {
+  open
+  upheld
+  dismissed
+}
+
 // ─── Identity ──────────────────────────────────────────────
 
 // School = Better Auth "organization" (renamed via plugin schema config)
@@ -144,6 +152,8 @@ model School {
   pacingNotes   PacingNote[]
   staffStatuses StaffStatus[]
   reliefs       ReliefAssignment[]
+  missedCases   MissedLessonCase[]
+  missedReports MissedLessonReport[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -187,19 +197,21 @@ model Membership {
   school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  departmentsHeaded Department[]       @relation("DepartmentHod")
-  classesAsRegister Class[]            @relation("ClassRegisterTeacher")
-  classSubjects     ClassSubject[]     @relation("ClassSubjectTeacher")
-  timetableSlots    TimetableSlot[]    @relation("SlotTeacher")
-  learnerProfile    LearnerProfile?    @relation("LearnerAccount")
-  guardianOf        GuardianLink[]     @relation("GuardianParent")
-  lessonsRecorded   LessonRecord[]     @relation("LessonRecordedBy")
-  pacingNotes       PacingNote[]       @relation("PacingNoteAuthor")
-  staffStatuses     StaffStatus[]      @relation("StaffStatusOf")
-  statusesRecorded  StaffStatus[]      @relation("StaffStatusRecordedBy")
-  absences          ReliefAssignment[] @relation("ReliefAbsentTeacher")
-  reliefsTaught     ReliefAssignment[] @relation("ReliefTeacher")
-  reliefsAssigned   ReliefAssignment[] @relation("ReliefAssignedBy")
+  departmentsHeaded Department[]         @relation("DepartmentHod")
+  classesAsRegister Class[]              @relation("ClassRegisterTeacher")
+  classSubjects     ClassSubject[]       @relation("ClassSubjectTeacher")
+  timetableSlots    TimetableSlot[]      @relation("SlotTeacher")
+  learnerProfile    LearnerProfile?      @relation("LearnerAccount")
+  guardianOf        GuardianLink[]       @relation("GuardianParent")
+  lessonsRecorded   LessonRecord[]       @relation("LessonRecordedBy")
+  pacingNotes       PacingNote[]         @relation("PacingNoteAuthor")
+  staffStatuses     StaffStatus[]        @relation("StaffStatusOf")
+  statusesRecorded  StaffStatus[]        @relation("StaffStatusRecordedBy")
+  absences          ReliefAssignment[]   @relation("ReliefAbsentTeacher")
+  reliefsTaught     ReliefAssignment[]   @relation("ReliefTeacher")
+  reliefsAssigned   ReliefAssignment[]   @relation("ReliefAssignedBy")
+  missedCases       MissedLessonCase[]   @relation("MissedCaseTeacher")
+  missedReports     MissedLessonReport[] @relation("MissedReportReporter")
 
   @@unique([schoolId, userId])
   @@unique([schoolId, id])
@@ -534,6 +546,7 @@ model TimetableSlot {
 
   lessonRecords LessonRecord[]
   reliefs       ReliefAssignment[]
+  missedCases   MissedLessonCase[]
 
   // No double-booking: a class, and a teacher, can each be in only one place per period.
   @@unique([schoolId, termId, day, periodId, classId])
@@ -574,8 +587,9 @@ model CurriculumTopic {
 }
 
 // What happened: one timetable slot on one date, marked by the teacher (or, from week 6, the
-// relief teacher). One record per slot per date. From week 7, only a verified missed-lesson
-// report changes a record the teacher has marked (standing rule 3).
+// relief teacher). One record per slot per date. Once learners have reported the lesson (a
+// MissedLessonCase exists), only an upheld verification changes a record the teacher has marked
+// (standing rule 3).
 //   status done     → topicId optional (the topic covered); reason and recoveryDate null
 //   status not_done → reason and recoveryDate required (checked in src/server/db/lessonRecord.ts)
 model LessonRecord {
@@ -726,4 +740,60 @@ model ReliefAssignment {
   @@unique([schoolId, date, periodId, reliefMembershipId])
   @@unique([schoolId, id])
   @@index([schoolId, date])
+}
+
+// ─── Missed-lesson reports and verification (week 7) ───────
+
+// One lesson (slot + date) that learners reported as "did not take place". Every learner's report
+// of that lesson joins the same case (duplicates grouped). teacherMembershipId is whoever was
+// responsible that day: the confirmed relief teacher, else the slot's teacher. They respond once
+// (right of response); then the HOD of the subject's department, or the Principal, decides. Nobody
+// decides a case about their own lesson. Only an upheld decision changes the lesson record
+// (standing rule 3). The migration adds CHECKs: a decision always has who, when and a note, and a
+// response always has its time.
+model MissedLessonCase {
+  id                    String                 @id @default(cuid())
+  schoolId              String
+  slotId                String
+  date                  DateTime               @db.Date
+  teacherMembershipId   String
+  status                MissedLessonCaseStatus @default(open)
+  responseBody          String?
+  respondedAt           DateTime?
+  // Set only from the deciding member's own session (src/server/db/missedLesson.ts); no FK
+  decidedByMembershipId String?
+  decisionNote          String?
+  decidedAt             DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  school  School               @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slot    TimetableSlot        @relation(fields: [schoolId, slotId], references: [schoolId, id], onDelete: Restrict)
+  teacher Membership           @relation("MissedCaseTeacher", fields: [schoolId, teacherMembershipId], references: [schoolId, id], onDelete: Restrict)
+  reports MissedLessonReport[]
+
+  @@unique([schoolId, slotId, date])
+  @@unique([schoolId, id])
+  @@index([schoolId, status])
+  @@index([schoolId, teacherMembershipId])
+}
+
+// One learner's neutral "this scheduled lesson did not take place" report. One per learner per
+// lesson (unique per case); `date` is copied from the case for the per-day rate limit. Who reported
+// is never shown to the teacher (G-01): only the HOD and Principal see names.
+model MissedLessonReport {
+  id                   String   @id @default(cuid())
+  schoolId             String
+  caseId               String
+  reporterMembershipId String
+  date                 DateTime @db.Date
+  createdAt            DateTime @default(now())
+
+  school   School           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  case     MissedLessonCase @relation(fields: [schoolId, caseId], references: [schoolId, id], onDelete: Restrict)
+  reporter Membership       @relation("MissedReportReporter", fields: [schoolId, reporterMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, caseId, reporterMembershipId])
+  @@unique([schoolId, id])
+  @@index([schoolId, reporterMembershipId, date])
 }

@@ -16,9 +16,11 @@ export function navFor(role: Role) {
     { href: "/teacher/today", label: "Today's lessons" },
     { href: "/teacher/pacing", label: "My pacing" },
     { href: "/teacher/timetable", label: "My timetable" },
+    { href: "/teacher/reports", label: "Lesson reports" },
     ...(role === "hod"
       ? [
           { href: "/hod/pacing", label: "Department pacing" },
+          { href: "/hod/verification", label: "Verification" },
           { href: "/hod/relief", label: "Relief" },
           { href: "/hod/curriculum", label: "Curriculum" },
         ]
@@ -26,6 +28,7 @@ export function navFor(role: Role) {
     ...(role === "principal"
       ? [
           { href: "/principal/pacing", label: "School pacing" },
+          { href: "/principal/verification", label: "Verification" },
           { href: "/principal/relief", label: "Relief" },
         ]
       : []),

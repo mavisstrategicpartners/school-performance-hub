@@ -312,7 +312,10 @@ function canInSchool(actor: Actor, action: Action, resource: SchoolResource): bo
         return actor.role === "learner" && actor.classIds.includes(resource.classId);
       if (action === "read") {
         if (actor.role === "learner") return resource.reporterUserId === actor.userId;
-        if (actor.role === "teacher") return aboutOwnLesson; // count + slot only; names hidden (G-01)
+        // About your own lesson (an HOD or Principal who teaches, too): count + slot only; names
+        // hidden (G-01). The data layer shows these without reporters, never in the queue.
+        if (TEACHING.includes(actor.role) && aboutOwnLesson) return true;
+        if (actor.role === "teacher") return false;
         return headsDept(actor, resource.departmentId) || is(actor, "principal");
       }
       if (action === "respond") return TEACHING.includes(actor.role) && aboutOwnLesson;
