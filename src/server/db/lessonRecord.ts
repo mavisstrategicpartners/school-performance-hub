@@ -74,6 +74,7 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
       subject: { select: { name: true, departmentId: true } },
       class: { select: { name: true, gradeId: true } },
       lessonRecords: { where: { date: dbDate(date) }, select: recordView },
+      missedCases: { where: { date: dbDate(date) }, select: { id: true } },
     },
     orderBy: { period: { sortOrder: "asc" } },
   });
@@ -121,11 +122,13 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
     date,
     term,
     week,
-    lessons: slots.map(({ lessonRecords, teacher, teacherMembershipId, ...slot }) => ({
+    lessons: slots.map(({ lessonRecords, missedCases, teacher, teacherMembershipId, ...slot }) => ({
       ...slot,
       // Covering for an absent colleague: whose lesson it is.
       reliefFor: teacherMembershipId === membershipId ? null : teacher.user.name,
       record: lessonRecords[0] ?? null,
+      // Learners reported it (week 7): a marked record now changes only through verification.
+      reported: missedCases.length > 0,
       topics: topics
         .filter((t) => t.subjectId === slot.subjectId && t.gradeId === slot.class.gradeId)
         .filter((t) => !coveredKey.has(`${slot.classId}|${t.id}`))
@@ -137,7 +140,7 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
 export type TodaysLesson = Awaited<ReturnType<typeof getTodaysLessons>>["lessons"][number];
 
 // Mark one of today's lessons done or not done. Marking again the same day replaces the record
-// (audited as an update with before/after). Only the lesson's own teacher, or today's confirmed
+// (audited as an update with before/after), unless learners have reported the lesson. Only the lesson's own teacher, or today's confirmed
 // relief teacher, may mark it (can(): lessonRecord.update), only for today, never in support mode.
 export async function markLesson(
   session: SessionContext,
@@ -217,6 +220,13 @@ export async function markLesson(
   const key = { schoolId, slotId: slot.id, date: dbDate(date) };
   return prisma.$transaction(async (tx) => {
     const before = await tx.lessonRecord.findUnique({ where: { schoolId_slotId_date: key } });
+    // Standing rule 3: once learners have reported the lesson, a record the teacher already made
+    // changes only through an upheld verification (src/server/db/missedLesson.ts).
+    if (before && (await tx.missedLessonCase.count({ where: key }))) {
+      throw new LessonRuleError(
+        "Learners reported this lesson, so the record can only change through verification. Respond under Lesson reports.",
+      );
+    }
     const after = await tx.lessonRecord.upsert({
       where: { schoolId_slotId_date: key },
       create: { ...key, ...fields, recordedByMembershipId },

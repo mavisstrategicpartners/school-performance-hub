@@ -208,6 +208,40 @@ resets are user-global auth events and are not written to a school's audit log.
   confirmed); recording status ahead of time (leave booked for next week); a teacher on leave
   after being assigned as relief is not re-flagged; cancelling a confirmed relief.
 
+## Missed-lesson reports and verification (week 7)
+
+- **`MissedLessonReport`:** a learner's neutral "this scheduled lesson did not take place" for one
+  of their own class's lessons today, once its period has started (school time). No free text.
+  One per learner per lesson (unique per case); at most `REPORTS_PER_DAY` (3) per learner per day.
+- **`MissedLessonCase` groups the duplicates:** one per lesson (slot + date). The first report opens
+  it; later reports join it. `teacherMembershipId` is whoever was responsible that day: the
+  confirmed relief teacher, else the slot's teacher.
+- **Who sees what (G-01, role matrix v1.0):** the learner sees their own reports' status only
+  ("Under review" / "Reviewed", never the outcome). The teacher sees cases about their own lessons
+  with the count and slot only; reporters are not even loaded (`getMyCases`). An HOD or Principal
+  who teaches sees their own cases the same way, never in their queue. The HOD (own departments)
+  and Principal (whole school) see names in the queue (`getVerificationQueue`).
+- **Right of response:** the teacher responds once, while the case is open. A decision waits until
+  they respond or `RESPONSE_WINDOW_HOURS` (48) pass since the case opened.
+- **Decision (`missedLessonReport.verify`):** HOD of the subject's department, or the Principal;
+  never about their own lesson (also a CHECK constraint). **Upheld** sets the lesson record to
+  `not_done` (reason `other`, note "Verified missed-lesson report", a recovery date the decider
+  chooses, recorded by the decider), creating it if the teacher never marked the lesson, unless it
+  is already `not_done`. **Dismissed** leaves the record as it was. Audited together as
+  `lessonRecord.create|update` (with `meta.missedLessonCaseId`) and `missedLessonCase.uphold|dismiss`.
+- **Standing rule 3:** once a lesson has a case, `markLesson` refuses to change a record the teacher
+  already made, so only an upheld decision changes it. A first mark is still allowed.
+- **Pattern flags** (`patternFlags()`, `src/server/services/verification.ts`): a teacher with
+  `PATTERN_RULE` (3) upheld cases dated within 28 days is listed for review. A flag is computed,
+  not stored, and changes nothing on its own (no automatic discipline).
+- **Screens:** `/learner` (today's lessons with "Report", and my reports), `/teacher/reports`
+  (Teacher, HOD, Principal: own lessons, respond), `/hod/verification`, `/principal/verification`.
+  The Admin has no access (G-19); support mode can't read reports.
+- **Provisional numbers for MSP:** 3 reports a day, a 48-hour response window, 3 upheld in 28 days.
+  All in `src/server/services/verification.ts`.
+- **Not yet built:** notifying the teacher or HOD (they see it on their next visit); reporting an
+  earlier day's lesson; appeals or reopening a decided case.
+
 ## System administration (G-21–G-27)
 
 > **MVP expansion note:** system_admin is a deliberate MVP expansion beyond the MVP Development

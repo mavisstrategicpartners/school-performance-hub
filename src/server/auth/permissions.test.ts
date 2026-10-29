@@ -338,6 +338,15 @@ describe("cross-cutting rules", () => {
     expect(can(actors.principal, "verify", principalOwn)).toBe(false);
   });
 
+  it("an HOD who teaches sees reports about their own lessons, even outside their department", () => {
+    const hodOwnD2 = { ...r.reportD2, teacherMembershipId: "m-hod" };
+    expect(can(actors.hod, "read", hodOwnD2)).toBe(true);
+    expect(can(actors.hod, "respond", hodOwnD2)).toBe(true);
+    expect(can(actors.hod, "verify", hodOwnD2)).toBe(false);
+    // …but a plain teacher still sees only their own.
+    expect(can(actors.teacher, "read", r.reportAboutHod)).toBe(false);
+  });
+
   it("School Admin is a setup role: no access to reports, risk, referrals or lesson records", () => {
     const admin = actors.admin;
     for (const key of [

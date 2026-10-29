@@ -256,6 +256,26 @@ export const reliefAssignInput = z.object({
   reliefMembershipId: z.string().trim().min(1, "Choose a teacher"),
 });
 
+// ─── Missed-lesson reports and verification ────────────────
+
+// The learner names the lesson only (neutral, no free text); the server sets the date to today.
+export const missedLessonReportInput = z.object({ slotId: id });
+
+export const caseResponseInput = z.object({
+  caseId: id,
+  body: z.string().trim().min(2, "Write your response").max(1000),
+});
+
+// upheld: the lesson did not take place. The recovery date is needed only when the decision turns
+// the lesson record into "not done" (checked in the data layer, which knows the record).
+export const CASE_DECISIONS = ["upheld", "dismissed"] as const;
+export const caseDecisionInput = z.object({
+  caseId: id,
+  decision: z.enum(CASE_DECISIONS, { error: "Choose a decision" }),
+  note: z.string().trim().min(2, "Give a short reason for the decision").max(1000),
+  recoveryDate: isoDate.optional().or(z.literal("").transform(() => undefined)),
+});
+
 // A note on one class-subject's pacing. Who may write which kind is can()'s job (pacing.approve
 // for comment / acknowledgement, pacing.respond for response); the term and week come from today.
 export const PACING_NOTE_KINDS = ["comment", "acknowledgement", "response"] as const;

@@ -15,7 +15,7 @@ import {
 } from "./helpers";
 
 const HEADING: Record<keyof typeof HOME, string> = {
-  learner: "Learner home",
+  learner: "Today's lessons",
   parent: "Parent home",
   teacher: "Today's lessons",
   hod: "HOD home",

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import { type FormState, FormMessage, SubmitButton } from "@/components/form-parts";
@@ -61,14 +62,24 @@ export function LessonCard({ lesson, today }: { lesson: TodaysLesson; today: str
             </p>
           )}
           <FormMessage state={state} />
-          <Button
-            variant="outline"
-            size="sm"
-            className="self-start"
-            onClick={() => setEditing(true)}
-          >
-            Change
-          </Button>
+          {lesson.reported ? (
+            <p className="text-sm">
+              Learners reported this lesson. It changes only through verification:{" "}
+              <Link href="/teacher/reports" className="text-link underline underline-offset-4">
+                respond under Lesson reports
+              </Link>
+              .
+            </p>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => setEditing(true)}
+            >
+              Change
+            </Button>
+          )}
         </div>
       )}
 

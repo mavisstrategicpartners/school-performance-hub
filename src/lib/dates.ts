@@ -13,6 +13,16 @@ export function localDate(timeZone: string, now = new Date()): string {
   }).format(now);
 }
 
+/** The time now ("HH:MM", 24-hour) in `timeZone`, to compare with TimetablePeriod times. */
+export function localTime(timeZone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(now);
+}
+
 /** "YYYY-MM-DD" → Date at UTC midnight, the form Prisma reads and writes for @db.Date. */
 export const dbDate = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
