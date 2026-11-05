@@ -8,6 +8,8 @@ fictional seed data.
 > (26 Oct – 1 Nov). Later than that, classes drift to red because no newer lessons are marked.
 > Before a later demo, move `DEMO_HISTORY_THROUGH` and the `COVERED` counts in
 > `prisma/seed-plan.ts` forward to the week before the demo, then re-seed a fresh database.
+> Learner risk data doesn't need this: it is dated relative to the day `pnpm db:seed` runs, so
+> just re-run the seed on the morning of the demo.
 
 ## Before the demo
 

@@ -274,10 +274,11 @@ resets are user-global auth events and are not written to a school's audit log.
 - **Provisional for MSP:** the thresholds above, and who records attendance and missed work.
 - **Not yet built:** parents seeing outcomes (week 9), notifications, registers for past days,
   marks as an indicator.
-- **Deferred (first item for week 9, before the next demo):** the risk window is fixed to demo
-  history ending 23 Oct 2026 (`DEMO_HISTORY_THROUGH`). Register data falls out of the 28-day window
-  in mid-November 2026, after which every seeded learner reads green. Move or roll the demo history
-  forward.
+- **Demo data is relative to the seed run (fixed in week 9):** the seed writes registers for the
+  weekdays of the 14 days up to yesterday (school time) and missed work across the risk window, so
+  the list shows red, amber and green whenever the seed last ran. Patterns are by date, so re-running
+  `pnpm db:seed` before a demo only adds the new days. It no longer expires with
+  `DEMO_HISTORY_THROUGH`.
 
 ## System administration (G-21–G-27)
 
@@ -316,10 +317,11 @@ production): 6 grades and classes, 20 staff, 150 learners with username logins, 
 150 guardian links and a conflict-free 210-lesson timetable for each of two terms: 2026 Term 4
 (13 Oct – 9 Dec 2026, the demo term running now) and 2027 Term 1. The demo term also has 252
 CAPS-style topics (six weeks × seven subjects × six grades) and lesson records for weeks 1–2,
-spread so every teacher's pacing shows Behind, On pace and Ahead. The same history days have a
-register for every learner and some missed work, so every class shows red, amber and green
-learners, plus one overdue referral in 10A (week 8). The history is fixed (`DEMO_HISTORY_THROUGH`),
-so it drops out of the 28-day risk window from mid-November 2026. It creates only what
+spread so every teacher's pacing shows Behind, On pace and Ahead. Learner early-warning
+data (week 8) is dated relative to the day the seed runs, not to that fixed history: a register
+for every learner on the weekdays of the 14 days up to yesterday, missed work across the 28-day
+risk window, and one overdue referral in 10A, so every class shows red, amber and green learners.
+Re-run the seed before a demo to bring it up to date. It creates only what
 is missing and never deletes, so re-running changes nothing. The plan is pure data in
 `prisma/seed-plan.ts`, unit-tested for shape and for no double-booking.
 
