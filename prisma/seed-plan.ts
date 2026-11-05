@@ -1,6 +1,11 @@
 // The fictional seed school, as plain data. Pure and deterministic (no database, no randomness),
 // so it can be unit-tested and every run plans exactly the same records.
 // FICTIONAL ONLY: invented names, reserved test domains (.test, .internal).
+// The one exception to "every run plans the same": learner early-warning data is dated relative to
+// the day the seed runs (buildEarlyWarningPlan takes `now`).
+
+import { addDays, localDate } from "../src/lib/dates";
+import { RISK_WINDOW_DAYS } from "../src/server/services/risk";
 
 export const SEED_SCHOOL = {
   name: "Umthombo High School",
@@ -534,68 +539,103 @@ export const DEMO_PACING_NOTES = [
   },
 ] as const;
 
-// ── Learner early warning (demo term) ──
-// The register for every school day of the history, and some missed work, so each class shows
-// red, amber and green learners (src/server/services/risk.ts). Patterns by a learner's place in
-// their class (0–24). The history is fixed, so it leaves the 28-day risk window about four weeks
-// after DEMO_HISTORY_THROUGH, like the lesson records.
-const ABSENT_ON: Record<number, number[]> = { 0: [1, 3, 6], 1: [4] }; // day indexes: red, amber
-const LATE_ON: Record<number, number[]> = { 5: [2] };
-const MISSED_WORK: Record<number, number> = { 0: 1, 2: 2, 3: 4 }; // amber at 2, red at 4
+// ── Learner early warning: relative to the day the seed runs ──
+// The register for every weekday in the EARLY_WARNING_DAYS calendar days up to yesterday (school
+// time), and some missed work, so each class shows red, amber and green learners
+// (src/server/services/risk.ts) whenever the seed last ran. Unlike the lesson records
+// (DEMO_HISTORY_THROUGH, fixed so pacing stays on term weeks 1–2), this moves with the clock:
+// re-run `pnpm db:seed` before a demo to bring it up to date.
+//
+// Patterns depend on a learner's place in their class (0–24) and on the date itself (a weekday
+// count from a fixed Monday), never on the run, so a later run adds new days with the same rates
+// and never changes or contradicts the days already written.
+export const EARLY_WARNING_DAYS = 14; // always 10 weekdays
+const SEED_TIMEZONE = "Africa/Johannesburg"; // School.timezone default
+const WEEKDAY_EPOCH = "2026-01-05"; // a Monday
+const ABSENT_EVERY: Record<number, number> = { 0: 3, 1: 5 }; // ~33% absent (red), 20% (amber)
+const LATE_EVERY: Record<number, number> = { 5: 4 };
+// Missed work is a count over the risk window, so it is planned across the part of the window
+// before today (27 days, 19–20 weekdays): one piece due every 4 weekdays always gives 4–5 (red),
+// every 8 gives 2–3 (amber), every 20 at most 1.
+const MISSED_WORK_EVERY: Record<number, number> = { 0: 20, 2: 8, 3: 4 };
 
-export function buildEarlyWarningPlan(plan: SeedPlan) {
-  const days = historyDays().map((d) => d.date);
+// Weekdays since WEEKDAY_EPOCH: the same number for a date on every run.
+function weekdayNumber(date: string) {
+  const days = (utc(date).getTime() - utc(WEEKDAY_EPOCH).getTime()) / DAY_MS;
+  return Math.floor(days / 7) * 5 + (days % 7);
+}
+
+/** Weekdays in the `length` calendar days ending yesterday, in the school's timezone. */
+export function earlyWarningDays(now = new Date(), length = EARLY_WARNING_DAYS) {
+  const yesterday = addDays(localDate(SEED_TIMEZONE, now), -1);
+  return Array.from({ length }, (_, i) => addDays(yesterday, i - length + 1)).filter((d) => {
+    const wd = utc(d).getUTCDay();
+    return wd >= 1 && wd <= 5;
+  });
+}
+
+export function buildEarlyWarningPlan(plan: SeedPlan, now = new Date()) {
+  const days = earlyWarningDays(now);
+  const workDays = earlyWarningDays(now, RISK_WINDOW_DAYS - 1);
   // The register is taken by the class's English teacher; missed work by its Mathematics teacher.
   const teacherOf = (cls: string, subject: string) =>
     plan.classSubjects.find((cs) => cs.class === cls && cs.subject === subject)!.teacherKey;
+  const every = (rule: Record<number, number>, place: number, date: string) =>
+    !!rule[place] && weekdayNumber(date) % rule[place] === 0;
 
   const attendance = plan.learners.flatMap((l, i) =>
-    days.map((date, d) => ({
+    days.map((date) => ({
       admissionNumber: l.admissionNumber,
       date,
-      status: ABSENT_ON[i % 25]?.includes(d)
+      status: every(ABSENT_EVERY, i % 25, date)
         ? ("absent" as const)
-        : LATE_ON[i % 25]?.includes(d)
+        : every(LATE_EVERY, i % 25, date)
           ? ("late" as const)
           : ("present" as const),
       teacherKey: teacherOf(l.class, "English Home Language"),
     })),
   );
   const missedWork = plan.learners.flatMap((l, i) =>
-    Array.from({ length: MISSED_WORK[i % 25] ?? 0 }, (_, n) => ({
-      admissionNumber: l.admissionNumber,
-      class: l.class,
-      subject: "Mathematics",
-      title: `Homework ${n + 1}`,
-      dueDate: days[days.length - 1 - n * 2],
-      teacherKey: teacherOf(l.class, "Mathematics"),
-    })),
+    workDays
+      .filter((date) => every(MISSED_WORK_EVERY, i % 25, date))
+      .map((date) => ({
+        admissionNumber: l.admissionNumber,
+        class: l.class,
+        subject: "Mathematics",
+        title: "Maths homework",
+        dueDate: date,
+        teacherKey: teacherOf(l.class, "Mathematics"),
+      })),
   );
-  return { days, attendance, missedWork };
+  return { days, attendance, missedWork, referral: demoReferral(days) };
 }
 
-// One referral on a red learner in 10A, past its due date, so the Principal sees an escalation.
-// Written only into a school with no referrals yet.
-export const DEMO_REFERRAL = {
-  class: "10A",
-  placeInClass: 0,
-  ownerKey: "teacher-1",
-  reason: "Absent three days in the first two weeks of term, and maths homework outstanding.",
-  dueDate: "2026-10-30",
-  createdAt: "2026-10-23T12:00:00.000Z",
-  entries: [
-    {
-      kind: "parent_contact",
-      body: "Phoned the learner's mother. She says transport has been unreliable.",
-      createdAt: "2026-10-23T13:00:00.000Z",
-    },
-    {
-      kind: "action",
-      body: "Asked the class teacher to check in each morning this week.",
-      createdAt: "2026-10-26T08:00:00.000Z",
-    },
-  ],
-} as const;
+// One referral on a red learner in 10A, opened at the start of the window and due three weekdays
+// before its end, so it is already overdue and the Principal sees an escalation. Written only into
+// a school with no referrals yet.
+function demoReferral(days: string[]) {
+  const at = (date: string, time: string) => `${date}T${time}:00.000Z`;
+  return {
+    class: "10A",
+    placeInClass: 0,
+    ownerKey: "teacher-1",
+    reason: "Absent several days in the last two weeks, and maths homework outstanding.",
+    dueDate: days[days.length - 3],
+    createdAt: at(days[0], "10:00"),
+    entries: [
+      {
+        kind: "parent_contact" as const,
+        body: "Phoned the learner's mother. She says transport has been unreliable.",
+        createdAt: at(days[0], "11:00"),
+      },
+      {
+        kind: "action" as const,
+        body: "Asked the class teacher to check in each morning this week.",
+        createdAt: at(days[2], "06:00"),
+      },
+    ],
+  };
+}
 
 // ── Platform (dev only) ──
 // The dev seed's system administrator (G-23): created directly by the seed, never through

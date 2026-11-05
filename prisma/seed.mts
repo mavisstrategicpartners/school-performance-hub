@@ -20,7 +20,6 @@ import { PrismaClient } from "../src/generated/prisma/client";
 import {
   CLASSES,
   DEMO_PACING_NOTES,
-  DEMO_REFERRAL,
   DEMO_TERM,
   DEPARTMENTS,
   GRADES,
@@ -360,8 +359,11 @@ const result = await prisma.$transaction(
       })
     ).count;
 
-    // ── Learner early warning (demo term): registers, missed work and one overdue referral.
-    // Missed work and referrals have no natural key, so they go only into a school with none. ──
+    // ── Learner early warning, dated relative to today: registers, missed work and one overdue
+    // referral (seed-plan.ts). Registers skip days already taken; missed work skips any already
+    // logged for that learner, subject and due date. Patterns are by date, so later runs add the
+    // new days at the same rates and never stack up. The referral goes only into a school with
+    // none. ──
     created.AttendanceRecord = (
       await tx.attendanceRecord.createMany({
         data: earlyWarning.attendance.map((a) => ({
@@ -374,25 +376,35 @@ const result = await prisma.$transaction(
         skipDuplicates: true,
       })
     ).count;
-    created.MissedWork = (await tx.missedWork.count({ where: { schoolId } }))
-      ? 0
-      : (
-          await tx.missedWork.createMany({
-            data: earlyWarning.missedWork.map((w) => ({
-              schoolId,
-              learnerId: learnerId.get(w.admissionNumber)!,
-              classSubjectId: classSubjectId.get(
-                `${classId.get(w.class)}|${subjectId.get(w.subject)}`,
-              )!,
-              title: w.title,
-              dueDate: new Date(w.dueDate),
-              recordedByMembershipId: staffKeyToMembership.get(w.teacherKey)!,
-            })),
-          })
-        ).count;
+    const workKey = (w: { learnerId: string; classSubjectId: string; dueDate: Date }) =>
+      `${w.learnerId}|${w.classSubjectId}|${w.dueDate.toISOString().slice(0, 10)}`;
+    const existingWork = new Set(
+      (
+        await tx.missedWork.findMany({
+          where: { schoolId },
+          select: { learnerId: true, classSubjectId: true, dueDate: true },
+        })
+      ).map(workKey),
+    );
+    created.MissedWork = (
+      await tx.missedWork.createMany({
+        data: earlyWarning.missedWork
+          .map((w) => ({
+            schoolId,
+            learnerId: learnerId.get(w.admissionNumber)!,
+            classSubjectId: classSubjectId.get(
+              `${classId.get(w.class)}|${subjectId.get(w.subject)}`,
+            )!,
+            title: w.title,
+            dueDate: new Date(w.dueDate),
+            recordedByMembershipId: staffKeyToMembership.get(w.teacherKey)!,
+          }))
+          .filter((w) => !existingWork.has(workKey(w))),
+      })
+    ).count;
     created.Referral = 0;
     if (!(await tx.referral.count({ where: { schoolId } }))) {
-      const r = DEMO_REFERRAL;
+      const r = earlyWarning.referral;
       const learner = plan.learners.filter((l) => l.class === r.class)[r.placeInClass];
       const owner = staffKeyToMembership.get(r.ownerKey)!;
       const referral = await tx.referral.create({

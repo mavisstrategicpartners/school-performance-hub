@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { riskOf } from "@/server/services/risk";
+import { addDays, localDate } from "@/lib/dates";
+import { RISK_WINDOW_DAYS, riskOf } from "@/server/services/risk";
 
 import {
   CLASSES,
   CURRICULUM,
   DEMO_PACING_NOTES,
-  DEMO_REFERRAL,
   DEMO_TERM,
+  EARLY_WARNING_DAYS,
   DEPARTMENTS,
   GRADES,
   INTEGRATION_REGISTER,
@@ -18,6 +19,7 @@ import {
   buildCurriculumPlan,
   buildEarlyWarningPlan,
   buildSeedPlan,
+  earlyWarningDays,
 } from "../../prisma/seed-plan";
 
 const plan = buildSeedPlan();
@@ -148,50 +150,95 @@ describe("seed plan: curriculum (demo term)", () => {
   });
 });
 
-describe("seed plan: learner early warning (demo term)", () => {
-  const { days, attendance, missedWork } = buildEarlyWarningPlan(plan);
-  const factsOf = (admissionNumber: string) => {
-    const marks = attendance.filter((a) => a.admissionNumber === admissionNumber);
+describe("seed plan: learner early warning (relative to the run date)", () => {
+  // A week of run dates, 11:00 in Johannesburg, including a weekend.
+  const runs = Array.from(
+    { length: 7 },
+    (_, i) => new Date(Date.UTC(2026, 10, 9 + i, 9)), // Mon 9 Nov – Sun 15 Nov 2026
+  );
+  const todayOf = (now: Date) => localDate("Africa/Johannesburg", now);
+  // What the risk list sees on the run date: every planned mark, and missed work due in its window.
+  const factsOf = (
+    ew: ReturnType<typeof buildEarlyWarningPlan>,
+    admissionNumber: string,
+    now: Date,
+  ) => {
+    const marks = ew.attendance.filter((a) => a.admissionNumber === admissionNumber);
     const count = (s: string) => marks.filter((m) => m.status === s).length;
+    const from = addDays(todayOf(now), -(RISK_WINDOW_DAYS - 1));
     return {
       present: count("present"),
       late: count("late"),
       absent: count("absent"),
-      missedWork: missedWork.filter((w) => w.admissionNumber === admissionNumber).length,
+      missedWork: ew.missedWork.filter(
+        (w) => w.admissionNumber === admissionNumber && w.dueDate >= from,
+      ).length,
     };
   };
 
-  it("takes a register for every learner on every school day of the history, once", () => {
-    expect(days.length).toBeGreaterThanOrEqual(5); // enough for attendance to be judged
-    expect(attendance).toHaveLength(plan.learners.length * days.length);
-    const keys = new Set(attendance.map((a) => `${a.admissionNumber}|${a.date}`));
-    expect(keys.size).toBe(attendance.length);
-    expect(missedWork.every((w) => days.includes(w.dueDate))).toBe(true);
-  });
-
-  it("gives every class red, amber and green learners", () => {
-    for (const c of CLASSES) {
-      const levels = new Set(
-        plan.learners
-          .filter((l) => l.class === c.name)
-          .map((l) => riskOf(factsOf(l.admissionNumber)).risk),
+  it(`takes a register on the 10 weekdays of the ${EARLY_WARNING_DAYS} days up to yesterday`, () => {
+    for (const now of runs) {
+      const { days, attendance } = buildEarlyWarningPlan(plan, now);
+      expect(days).toHaveLength(10);
+      expect(days.at(-1)! < todayOf(now)).toBe(true);
+      expect(days[0] >= addDays(todayOf(now), -EARLY_WARNING_DAYS)).toBe(true);
+      expect(attendance).toHaveLength(plan.learners.length * days.length);
+      expect(new Set(attendance.map((a) => `${a.admissionNumber}|${a.date}`)).size).toBe(
+        attendance.length,
       );
-      expect([...levels].sort()).toEqual(["amber", "green", "red"]);
     }
   });
 
+  it("uses the school's date: just after midnight there, yesterday is the day before", () => {
+    // 22:30 UTC on Sunday 1 Mar 2027 is 00:30 on Monday 2 Mar in Johannesburg.
+    expect(earlyWarningDays(new Date("2027-03-01T22:30:00Z")).at(-1)).toBe("2027-03-01");
+  });
+
+  it("gives every class red, amber and green learners, whatever day it runs", () => {
+    for (const now of runs) {
+      const ew = buildEarlyWarningPlan(plan, now);
+      for (const c of CLASSES) {
+        const levels = new Set(
+          plan.learners
+            .filter((l) => l.class === c.name)
+            .map((l) => riskOf(factsOf(ew, l.admissionNumber, now)).risk),
+        );
+        expect([...levels].sort()).toEqual(["amber", "green", "red"]);
+      }
+    }
+  });
+
+  it("a later run plans the same marks and work for the days they share (no contradictions)", () => {
+    const [a, b] = [buildEarlyWarningPlan(plan, runs[0]), buildEarlyWarningPlan(plan, runs[3])];
+    const marks = (ew: typeof a) =>
+      new Map(ew.attendance.map((m) => [`${m.admissionNumber}|${m.date}`, m.status]));
+    const [ma, mb] = [marks(a), marks(b)];
+    const shared = [...ma.keys()].filter((k) => mb.has(k));
+    expect(shared.length).toBeGreaterThan(0);
+    expect(shared.every((k) => ma.get(k) === mb.get(k))).toBe(true);
+    // Missed work in the dates both runs plan (b's first planned weekday to a's last).
+    const [from, to] = [earlyWarningDays(runs[3], RISK_WINDOW_DAYS - 1)[0], a.days.at(-1)!];
+    const work = (ew: typeof a) =>
+      ew.missedWork
+        .filter((w) => w.dueDate >= from && w.dueDate <= to)
+        .map((w) => `${w.admissionNumber}|${w.dueDate}`);
+    expect(work(a).length).toBeGreaterThan(0);
+    expect(work(b)).toEqual(work(a));
+  });
+
   it("refers a red learner, owned by a teacher of their class, already overdue", () => {
-    const learner = plan.learners.filter((l) => l.class === DEMO_REFERRAL.class)[
-      DEMO_REFERRAL.placeInClass
-    ];
-    expect(riskOf(factsOf(learner.admissionNumber)).risk).toBe("red");
-    expect(
-      plan.classSubjects.some(
-        (cs) => cs.class === DEMO_REFERRAL.class && cs.teacherKey === DEMO_REFERRAL.ownerKey,
-      ),
-    ).toBe(true);
-    expect(DEMO_REFERRAL.dueDate < DEMO_TERM.endDate).toBe(true);
-    expect(DEMO_REFERRAL.dueDate > DEMO_REFERRAL.createdAt.slice(0, 10)).toBe(true);
+    for (const now of runs) {
+      const ew = buildEarlyWarningPlan(plan, now);
+      const r = ew.referral;
+      const learner = plan.learners.filter((l) => l.class === r.class)[r.placeInClass];
+      expect(riskOf(factsOf(ew, learner.admissionNumber, now)).risk).toBe("red");
+      expect(
+        plan.classSubjects.some((cs) => cs.class === r.class && cs.teacherKey === r.ownerKey),
+      ).toBe(true);
+      expect(r.dueDate < todayOf(now)).toBe(true);
+      expect(r.dueDate > r.createdAt.slice(0, 10)).toBe(true);
+      expect(r.entries.every((e) => e.createdAt > r.createdAt)).toBe(true);
+    }
   });
 });
 
