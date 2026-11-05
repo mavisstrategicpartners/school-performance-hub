@@ -103,8 +103,8 @@ export async function createReferralAction(_: FormState, fd: FormData): Promise<
       ownerMembershipId: text(fd, "ownerMembershipId"),
       dueDate: text(fd, "dueDate"),
     });
-    id = referral.id;
-    return "Referral created.";
+    if (referral.canRead) id = referral.id;
+    return referral.canRead ? "Referral created." : "Referral created and handed to its owner.";
   });
   if (id) redirect(`/teacher/referrals/${id}`);
   return state;

@@ -310,7 +310,7 @@ describe("referrals", () => {
       },
       MONDAY,
     );
-    expect(r).toMatchObject({ status: "open" });
+    expect(r).toMatchObject({ status: "open", canRead: true });
     expect(await actions([r.id])).toEqual(["referral.create"]);
     id.amaRef = r.id;
   });
@@ -326,6 +326,7 @@ describe("referrals", () => {
       },
       MONDAY,
     );
+    expect(r.canRead).toBe(false);
     id.bongiRef = r.id;
     await expect(getReferral(teacher.session, r.id, MONDAY)).rejects.toThrow(/FORBIDDEN/);
     const own = await listReferrals(teacher.session, {}, MONDAY);

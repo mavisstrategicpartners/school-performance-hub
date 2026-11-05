@@ -53,7 +53,7 @@ export async function createReferral(
   const data = referralInput.parse(input);
   const facts = await learnerFacts(schoolId, data.learnerId);
   if (!facts) throw new NotFoundError("learner");
-  await authorize(session, "create", resourceOf(schoolId, facts));
+  const actor = await authorize(session, "create", resourceOf(schoolId, facts));
   const createdByMembershipId = session.membershipId!; // authorize() refused anyone without one
   if (data.dueDate <= (await schoolToday(schoolId, now))) {
     throw new ReferralRuleError("The due date must be after today.");
@@ -79,7 +79,10 @@ export async function createReferral(
       },
       tx,
     );
-    return referral;
+    // A teacher who hands a referral to someone else can't read it afterwards (matrix: owner,
+    // HOD, Principal), so the caller knows whether to open it.
+    const canRead = can(actor, "read", resourceOf(schoolId, facts, data.ownerMembershipId));
+    return { ...referral, canRead };
   });
 }
 
