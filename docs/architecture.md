@@ -280,6 +280,35 @@ resets are user-global auth events and are not written to a school's audit log.
   `pnpm db:seed` before a demo only adds the new days. It no longer expires with
   `DEMO_HISTORY_THROUGH`.
 
+## Parent portal (week 9, in progress)
+
+- **Schema** (migration `20261105090000_parent_portal`): `Notice` + `NoticeAcknowledgement`,
+  `ConsentRequest` + append-only `ConsentRecord`, `ConsultationSlot`, `Appointment`,
+  `Conversation` + append-only `Message`, and `School.officeHoursStart/End` (default 08:00–16:00).
+  Hand-written: one live appointment per slot (partial unique index), and CHECKs on slot times,
+  office hours, withdrawn notices, closed requests, closed conversations and
+  `Message.deliverAt >= sentAt`.
+- **Notices** (`src/server/db/notice.ts`): published by the Principal or Admin (G-05) to everyone,
+  staff, parents or learners; a grade narrows parents and learners only. Read and acknowledged "if
+  targeted" (`can()`: `notice.read`, which needs the actor's `gradeIds`). Never edited: withdraw and
+  publish again. Publishers see who has acknowledged and who hasn't. Audited as
+  `notice.publish|withdraw` and `noticeAcknowledgement.create`.
+- **Consent** (`src/server/db/consent.ts`): forms for the school or one grade, created by the
+  Principal or Admin (provisional, G-30). A linked parent gives, refuses or withdraws
+  per child. Append-only: the latest record from either guardian is the current answer. Answers
+  are taken until the form is closed; the due date is "reply by". Audited as
+  `consentRequest.publish|close` and `consent.granted|denied|withdrawn`.
+- **Office hours** (`src/server/services/officeHours.ts`): pure `isOpen`, `nextOpening` and
+  `deliverAt`, in the school's timezone, Monday to Friday, not tied to terms. Messages written
+  outside office hours are held until the next opening, never refused.
+- **Support mode** no longer reads parent-staff messages (private correspondence): removed from
+  `SUPPORT_READABLE` (G-29).
+- **Screens:** `/principal/notices`, `/principal/consent` and `/admin/notices`, `/admin/consent`
+  (publish, follow up; detail pages per item), `/teacher/notices`, `/parent/notices`,
+  `/learner/notices`, `/parent/consent`, and a parent home with their children and what's waiting.
+- **Still to build this week:** consultation slots and appointments, bounded messaging, email
+  notifications.
+
 ## System administration (G-21–G-27)
 
 > **MVP expansion note:** system_admin is a deliberate MVP expansion beyond the MVP Development

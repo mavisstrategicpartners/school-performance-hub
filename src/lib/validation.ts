@@ -337,3 +337,52 @@ export const pacingNoteInput = z
     message: "Write a note first",
     path: ["body"],
   });
+
+// ─── Parent portal (week 9) ────────────────────────────────
+
+export const NOTICE_AUDIENCES = ["school", "staff", "parents", "learners"] as const;
+export const NOTICE_AUDIENCE_LABELS: Record<(typeof NOTICE_AUDIENCES)[number], string> = {
+  school: "Everyone",
+  staff: "Staff",
+  parents: "Parents",
+  learners: "Learners",
+};
+// Published straight away. A grade narrows parents and learners only, so not a staff notice.
+export const noticeInput = z
+  .object({
+    title: z.string().trim().min(3, "Give the notice a title").max(120),
+    body: z.string().trim().min(5, "Write the notice").max(4000),
+    audience: z.enum(NOTICE_AUDIENCES, { error: "Choose who it is for" }),
+    gradeId: optionalId,
+    requiresAck: z.boolean().default(false),
+  })
+  .refine((n) => !(n.audience === "staff" && n.gradeId), {
+    message: "A grade applies to parents and learners, not staff notices",
+    path: ["gradeId"],
+  });
+
+export const consentRequestInput = z.object({
+  title: z.string().trim().min(3, "Give the form a title").max(120),
+  body: z.string().trim().min(5, "Say what parents are consenting to").max(4000),
+  gradeId: optionalId,
+  dueDate: z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional()
+    .pipe(isoDate.nullable().optional()),
+});
+
+export const CONSENT_DECISIONS = ["granted", "denied", "withdrawn"] as const;
+export const CONSENT_DECISION_LABELS: Record<(typeof CONSENT_DECISIONS)[number], string> = {
+  granted: "Consent given",
+  denied: "Consent refused",
+  withdrawn: "Consent withdrawn",
+};
+export const consentInput = z.object({
+  requestId: id,
+  learnerId: id,
+  decision: z.enum(CONSENT_DECISIONS, { error: "Choose yes or no" }),
+  note: optionalText(500),
+});

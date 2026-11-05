@@ -59,8 +59,8 @@ export function authorizePlatform(
 
 // Builds the permission actor for the signed-in member: their role plus the relationships can()
 // needs. Staff: departments headed and classes taught (ClassSubject). Learner: their own profile
-// and class. Parent: linked children (GuardianLink), those children's classes, and the staff who
-// teach them. Anything not found stays empty, which denies rather than allows.
+// and class (and grade). Parent: linked children (GuardianLink), those children's classes and
+// grades, and the staff who teach them. Anything not found stays empty, which denies rather than allows.
 // A system admin in support mode has no membership: they get the platform actor, which can() lets
 // read (only read) that one school's content.
 export async function loadActor(session: SessionContext): Promise<AnyActor> {
@@ -81,20 +81,26 @@ export async function loadActor(session: SessionContext): Promise<AnyActor> {
     linkedLearnerIds: [],
     linkedClassIds: [],
     linkedStaffMembershipIds: [],
+    gradeIds: [],
   };
 
   if (session.role === "learner") {
     const own = await prisma.learnerProfile.findFirst({
       where: { schoolId, membershipId, archivedAt: null },
-      select: { id: true, classId: true },
+      select: { id: true, classId: true, class: { select: { gradeId: true } } },
     });
-    return own ? { ...base, ownLearnerId: own.id, classIds: [own.classId] } : base;
+    return own
+      ? { ...base, ownLearnerId: own.id, classIds: [own.classId], gradeIds: [own.class.gradeId] }
+      : base;
   }
 
   if (session.role === "parent") {
     const links = await prisma.guardianLink.findMany({
       where: { schoolId, parentMembershipId: membershipId, learner: { archivedAt: null } },
-      select: { learnerId: true, learner: { select: { classId: true } } },
+      select: {
+        learnerId: true,
+        learner: { select: { classId: true, class: { select: { gradeId: true } } } },
+      },
     });
     const linkedClassIds = unique(links.map((l) => l.learner.classId));
     const teachers = linkedClassIds.length
@@ -113,6 +119,7 @@ export async function loadActor(session: SessionContext): Promise<AnyActor> {
       linkedLearnerIds: links.map((l) => l.learnerId),
       linkedClassIds,
       linkedStaffMembershipIds: unique(teachers.map((t) => t.teacherMembershipId!)),
+      gradeIds: unique(links.map((l) => l.learner.class.gradeId)),
     };
   }
 

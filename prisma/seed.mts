@@ -19,6 +19,8 @@ import { PrismaClient } from "../src/generated/prisma/client";
 
 import {
   CLASSES,
+  DEMO_CONSENT_REQUEST,
+  DEMO_NOTICES,
   DEMO_PACING_NOTES,
   DEMO_TERM,
   DEPARTMENTS,
@@ -430,6 +432,41 @@ const result = await prisma.$transaction(
       });
       created.Referral = 1;
       created.ReferralEntry = r.entries.length;
+    }
+
+    // ── Parent portal (week 9): demo notices and one consent form, from the Principal. Only into a
+    // school with none of each (no natural key). ──
+    const principalId = staffKeyToMembership.get("principal")!;
+    const now = new Date();
+    created.Notice = (await tx.notice.count({ where: { schoolId } }))
+      ? 0
+      : (
+          await tx.notice.createMany({
+            data: DEMO_NOTICES.map((n) => ({
+              schoolId,
+              title: n.title,
+              body: n.body,
+              audience: n.audience,
+              gradeId: n.grade ? gradeId.get(n.grade)! : null,
+              requiresAck: n.requiresAck,
+              publishedAt: now,
+              createdByMembershipId: principalId,
+            })),
+          })
+        ).count;
+    created.ConsentRequest = 0;
+    if (!(await tx.consentRequest.count({ where: { schoolId } }))) {
+      await tx.consentRequest.create({
+        data: {
+          schoolId,
+          title: DEMO_CONSENT_REQUEST.title,
+          body: DEMO_CONSENT_REQUEST.body,
+          gradeId: gradeId.get(DEMO_CONSENT_REQUEST.grade)!,
+          publishedAt: now,
+          createdByMembershipId: principalId,
+        },
+      });
+      created.ConsentRequest = 1;
     }
 
     // ── Audit: one system row per record type actually created this run ──

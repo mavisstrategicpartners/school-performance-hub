@@ -39,6 +39,7 @@ const member = (role: Role): Actor => ({
   linkedLearnerIds: role === "parent" ? ["l1"] : [],
   linkedClassIds: role === "parent" ? ["c1"] : [],
   linkedStaffMembershipIds: [],
+  gradeIds: [],
 });
 
 // ─── Resources ─────────────────────────────────────────────
@@ -79,14 +80,8 @@ const referral: SchoolResource = {
   departmentIds: ["d1"],
 };
 const topic: SchoolResource = { schoolId: S, type: "curriculumTopic", departmentId: "d1" };
-const notice: SchoolResource = { schoolId: S, type: "notice" };
-const message: SchoolResource = {
-  schoolId: S,
-  type: "message",
-  learnerId: "l1",
-  staffMembershipId: "m-teacher",
-};
-const CONTENT = { lessonRecord, pacing, learner, referral, topic, notice, message };
+const notice: SchoolResource = { schoolId: S, type: "notice", audience: "school", gradeId: null };
+const CONTENT = { lessonRecord, pacing, learner, referral, topic, notice };
 
 const SCHOOL_WRITES: Action[] = ["create", "update", "verify", "approve", "respond", "archive"];
 
@@ -219,6 +214,8 @@ describe("system admin: support mode", () => {
       },
       { schoolId: S, type: "learnerRisk", learnerId: "l1", classIds: ["c1"], departmentIds: [] },
       { schoolId: S, type: "consent", learnerId: "l1" },
+      // Parent-staff messages are private correspondence (week 9).
+      { schoolId: S, type: "message", learnerId: "l1", staffMembershipId: "m-teacher" },
       { schoolId: S, type: "auditLog" },
       { schoolId: S, type: "retentionSetting" },
     ];

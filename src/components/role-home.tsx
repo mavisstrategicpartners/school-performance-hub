@@ -10,6 +10,14 @@ const TEACHING: Role[] = ["teacher", "hod", "principal"];
 // "Home" goes to "/", which routes each role to its own home (an HOD on a shared page lands on /hod).
 export function navFor(role: Role) {
   const home = { href: "/", label: "Home" };
+  if (role === "parent") {
+    return [
+      home,
+      { href: "/parent/notices", label: "Notices" },
+      { href: "/parent/consent", label: "Consent forms" },
+    ];
+  }
+  if (role === "learner") return [home, { href: "/learner/notices", label: "Notices" }];
   if (!TEACHING.includes(role)) return [home];
   return [
     home,
@@ -20,6 +28,7 @@ export function navFor(role: Role) {
     { href: "/teacher/attendance", label: "Attendance" },
     { href: "/teacher/learners", label: "Learners" },
     { href: "/teacher/referrals", label: "Referrals" },
+    { href: "/teacher/notices", label: "Notices" },
     ...(role === "hod"
       ? [
           { href: "/hod/pacing", label: "Department pacing" },
@@ -33,6 +42,8 @@ export function navFor(role: Role) {
           { href: "/principal/pacing", label: "School pacing" },
           { href: "/principal/verification", label: "Verification" },
           { href: "/principal/relief", label: "Relief" },
+          { href: "/principal/notices", label: "Publish notices" },
+          { href: "/principal/consent", label: "Consent forms" },
         ]
       : []),
   ];

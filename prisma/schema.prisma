@@ -133,50 +133,98 @@ enum ReferralEntryKind {
   parent_contact
 }
 
+// Who a notice is for. A grade narrows parents and learners to that grade; staff see every
+// school or staff notice.
+enum NoticeAudience {
+  school
+  staff
+  parents
+  learners
+}
+
+// A parent's answer to a consent request. Withdrawn: a granted consent taken back.
+enum ConsentDecision {
+  granted
+  denied
+  withdrawn
+}
+
+enum AppointmentStatus {
+  requested
+  confirmed
+  declined
+  cancelled
+}
+
+// Why a parent books a meeting. Provisional, pending MSP.
+enum AppointmentReason {
+  academic
+  attendance
+  behaviour
+  wellbeing
+  other
+}
+
+enum ConversationStatus {
+  open
+  closed
+}
+
 // ─── Identity ──────────────────────────────────────────────
 
 // School = Better Auth "organization" (renamed via plugin schema config)
 model School {
-  id          String       @id @default(cuid())
-  name        String
-  slug        String       @unique
-  type        SchoolType
-  timezone    String       @default("Africa/Johannesburg")
-  logo        String?
-  metadata    String?
+  id               String       @id @default(cuid())
+  name             String
+  slug             String       @unique
+  type             SchoolType
+  timezone         String       @default("Africa/Johannesburg")
+  // Parent messaging office hours, school time, Monday to Friday (src/server/services/officeHours.ts)
+  officeHoursStart String       @default("08:00")
+  officeHoursEnd   String       @default("16:00")
+  logo             String?
+  metadata         String?
   // Lifecycle (system admin). A suspended or archived school can't be entered by its members.
-  status      SchoolStatus @default(active)
-  suspendedAt DateTime?
-  archivedAt  DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  status           SchoolStatus @default(active)
+  suspendedAt      DateTime?
+  archivedAt       DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
-  memberships   Membership[]
-  invitations   Invitation[]
-  sessions      Session[]
-  grades        Grade[]
-  departments   Department[]
-  subjects      Subject[]
-  classes       Class[]
-  terms         Term[]
-  classSubjects ClassSubject[]
-  auditLogs     AuditLog[]
-  periods       TimetablePeriod[]
-  slots         TimetableSlot[]
-  learners      LearnerProfile[]
-  guardianLinks GuardianLink[]
-  supportAccess SupportAccessSession[]
-  topics        CurriculumTopic[]
-  lessonRecords LessonRecord[]
-  pacingNotes   PacingNote[]
-  staffStatuses StaffStatus[]
-  reliefs       ReliefAssignment[]
-  missedCases   MissedLessonCase[]
-  missedReports MissedLessonReport[]
-  attendance    AttendanceRecord[]
-  missedWork    MissedWork[]
-  referrals     Referral[]
-  referralLog   ReferralEntry[]
+  memberships       Membership[]
+  invitations       Invitation[]
+  sessions          Session[]
+  grades            Grade[]
+  departments       Department[]
+  subjects          Subject[]
+  classes           Class[]
+  terms             Term[]
+  classSubjects     ClassSubject[]
+  auditLogs         AuditLog[]
+  periods           TimetablePeriod[]
+  slots             TimetableSlot[]
+  learners          LearnerProfile[]
+  guardianLinks     GuardianLink[]
+  supportAccess     SupportAccessSession[]
+  topics            CurriculumTopic[]
+  lessonRecords     LessonRecord[]
+  pacingNotes       PacingNote[]
+  staffStatuses     StaffStatus[]
+  reliefs           ReliefAssignment[]
+  missedCases       MissedLessonCase[]
+  missedReports     MissedLessonReport[]
+  attendance        AttendanceRecord[]
+  missedWork        MissedWork[]
+  referrals         Referral[]
+  referralLog       ReferralEntry[]
+  notices           Notice[]
+  noticeAcks        NoticeAcknowledgement[]
+  consentRequests   ConsentRequest[]
+  consents          ConsentRecord[]
+  consultationSlots ConsultationSlot[]
+  appointments      Appointment[]
+  conversations     Conversation[]
+  messages          Message[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -220,26 +268,35 @@ model Membership {
   school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
-  departmentsHeaded Department[]         @relation("DepartmentHod")
-  classesAsRegister Class[]              @relation("ClassRegisterTeacher")
-  classSubjects     ClassSubject[]       @relation("ClassSubjectTeacher")
-  timetableSlots    TimetableSlot[]      @relation("SlotTeacher")
-  learnerProfile    LearnerProfile?      @relation("LearnerAccount")
-  guardianOf        GuardianLink[]       @relation("GuardianParent")
-  lessonsRecorded   LessonRecord[]       @relation("LessonRecordedBy")
-  pacingNotes       PacingNote[]         @relation("PacingNoteAuthor")
-  staffStatuses     StaffStatus[]        @relation("StaffStatusOf")
-  statusesRecorded  StaffStatus[]        @relation("StaffStatusRecordedBy")
-  absences          ReliefAssignment[]   @relation("ReliefAbsentTeacher")
-  reliefsTaught     ReliefAssignment[]   @relation("ReliefTeacher")
-  reliefsAssigned   ReliefAssignment[]   @relation("ReliefAssignedBy")
-  missedCases       MissedLessonCase[]   @relation("MissedCaseTeacher")
-  missedReports     MissedLessonReport[] @relation("MissedReportReporter")
-  attendanceTaken   AttendanceRecord[]   @relation("AttendanceRecordedBy")
-  missedWorkLogged  MissedWork[]         @relation("MissedWorkRecordedBy")
-  referralsOwned    Referral[]           @relation("ReferralOwner")
-  referralsCreated  Referral[]           @relation("ReferralCreatedBy")
-  referralEntries   ReferralEntry[]      @relation("ReferralEntryAuthor")
+  departmentsHeaded   Department[]            @relation("DepartmentHod")
+  classesAsRegister   Class[]                 @relation("ClassRegisterTeacher")
+  classSubjects       ClassSubject[]          @relation("ClassSubjectTeacher")
+  timetableSlots      TimetableSlot[]         @relation("SlotTeacher")
+  learnerProfile      LearnerProfile?         @relation("LearnerAccount")
+  guardianOf          GuardianLink[]          @relation("GuardianParent")
+  lessonsRecorded     LessonRecord[]          @relation("LessonRecordedBy")
+  pacingNotes         PacingNote[]            @relation("PacingNoteAuthor")
+  staffStatuses       StaffStatus[]           @relation("StaffStatusOf")
+  statusesRecorded    StaffStatus[]           @relation("StaffStatusRecordedBy")
+  absences            ReliefAssignment[]      @relation("ReliefAbsentTeacher")
+  reliefsTaught       ReliefAssignment[]      @relation("ReliefTeacher")
+  reliefsAssigned     ReliefAssignment[]      @relation("ReliefAssignedBy")
+  missedCases         MissedLessonCase[]      @relation("MissedCaseTeacher")
+  missedReports       MissedLessonReport[]    @relation("MissedReportReporter")
+  attendanceTaken     AttendanceRecord[]      @relation("AttendanceRecordedBy")
+  missedWorkLogged    MissedWork[]            @relation("MissedWorkRecordedBy")
+  referralsOwned      Referral[]              @relation("ReferralOwner")
+  referralsCreated    Referral[]              @relation("ReferralCreatedBy")
+  referralEntries     ReferralEntry[]         @relation("ReferralEntryAuthor")
+  noticesCreated      Notice[]                @relation("NoticeCreatedBy")
+  noticeAcks          NoticeAcknowledgement[] @relation("NoticeAckBy")
+  consentRequests     ConsentRequest[]        @relation("ConsentRequestCreatedBy")
+  consentsGiven       ConsentRecord[]         @relation("ConsentParent")
+  consultationSlots   ConsultationSlot[]      @relation("SlotStaff")
+  appointmentsBooked  Appointment[]           @relation("AppointmentParent")
+  parentConversations Conversation[]          @relation("ConversationParent")
+  staffConversations  Conversation[]          @relation("ConversationStaff")
+  messagesWritten     Message[]               @relation("MessageAuthor")
 
   @@unique([schoolId, userId])
   @@unique([schoolId, id])
@@ -414,9 +471,11 @@ model Grade {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  school  School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  classes Class[]
-  topics  CurriculumTopic[]
+  school          School            @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  classes         Class[]
+  topics          CurriculumTopic[]
+  notices         Notice[]
+  consentRequests ConsentRequest[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, id])
@@ -687,13 +746,16 @@ model LearnerProfile {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  school     School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  class      Class              @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: Restrict)
-  membership Membership?        @relation("LearnerAccount", fields: [membershipId], references: [id], onDelete: Restrict)
-  guardians  GuardianLink[]
-  attendance AttendanceRecord[]
-  missedWork MissedWork[]
-  referrals  Referral[]
+  school        School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class         Class              @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: Restrict)
+  membership    Membership?        @relation("LearnerAccount", fields: [membershipId], references: [id], onDelete: Restrict)
+  guardians     GuardianLink[]
+  attendance    AttendanceRecord[]
+  missedWork    MissedWork[]
+  referrals     Referral[]
+  consents      ConsentRecord[]
+  appointments  Appointment[]
+  conversations Conversation[]
 
   @@unique([schoolId, admissionNumber])
   @@unique([schoolId, id])
@@ -924,4 +986,189 @@ model ReferralEntry {
 
   @@unique([schoolId, id])
   @@index([schoolId, referralId])
+}
+
+// ─── Parent portal (week 9) ────────────────────────────────
+
+// A school notice, published by the Principal or Admin (G-05). Draft until publishedAt; never edited
+// once published (withdraw it and publish a new one). gradeId narrows parents and learners to one
+// grade. Optional → simple FK; same school checked in src/server/db/notice.ts.
+model Notice {
+  id                    String         @id @default(cuid())
+  schoolId              String
+  title                 String
+  body                  String
+  audience              NoticeAudience
+  gradeId               String?
+  requiresAck           Boolean        @default(false)
+  publishedAt           DateTime?
+  withdrawnAt           DateTime?
+  createdByMembershipId String
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  school           School                  @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  grade            Grade?                  @relation(fields: [gradeId], references: [id], onDelete: Restrict)
+  createdBy        Membership              @relation("NoticeCreatedBy", fields: [schoolId, createdByMembershipId], references: [schoolId, id], onDelete: Restrict)
+  acknowledgements NoticeAcknowledgement[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, publishedAt])
+}
+
+// One person's "I have read this" on a notice that asks for it. Once per person per notice.
+model NoticeAcknowledgement {
+  id           String   @id @default(cuid())
+  schoolId     String
+  noticeId     String
+  membershipId String
+  createdAt    DateTime @default(now())
+
+  school School     @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  notice Notice     @relation(fields: [schoolId, noticeId], references: [schoolId, id], onDelete: Restrict)
+  member Membership @relation("NoticeAckBy", fields: [schoolId, membershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, noticeId, membershipId])
+  @@unique([schoolId, id])
+}
+
+// A consent form sent to parents (a trip, photos, a programme), for the whole school or one grade.
+// Created by the Principal or Admin (provisional: not in the signed matrix; treated like notices).
+// Optional gradeId → simple FK; same school checked in src/server/db/consent.ts.
+model ConsentRequest {
+  id                    String    @id @default(cuid())
+  schoolId              String
+  title                 String
+  body                  String
+  gradeId               String?
+  dueDate               DateTime? @db.Date
+  publishedAt           DateTime?
+  closedAt              DateTime?
+  createdByMembershipId String
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  school    School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  grade     Grade?          @relation(fields: [gradeId], references: [id], onDelete: Restrict)
+  createdBy Membership      @relation("ConsentRequestCreatedBy", fields: [schoolId, createdByMembershipId], references: [schoolId, id], onDelete: Restrict)
+  records   ConsentRecord[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, publishedAt])
+}
+
+// A linked parent's decision for one learner on one request. Append-only: the latest row per
+// (request, learner) is the current answer, from either guardian; earlier rows are the history.
+model ConsentRecord {
+  id                 String          @id @default(cuid())
+  schoolId           String
+  requestId          String
+  learnerId          String
+  parentMembershipId String
+  decision           ConsentDecision
+  note               String?
+  createdAt          DateTime        @default(now())
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  request ConsentRequest @relation(fields: [schoolId, requestId], references: [schoolId, id], onDelete: Restrict)
+  learner LearnerProfile @relation(fields: [schoolId, learnerId], references: [schoolId, id], onDelete: Restrict)
+  parent  Membership     @relation("ConsentParent", fields: [schoolId, parentMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, requestId, learnerId, createdAt])
+}
+
+// A time a staff member offers for parent meetings. Times are "HH:MM", school time.
+model ConsultationSlot {
+  id                String    @id @default(cuid())
+  schoolId          String
+  staffMembershipId String
+  date              DateTime  @db.Date
+  startTime         String
+  endTime           String
+  location          String?
+  archivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  school       School        @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  staff        Membership    @relation("SlotStaff", fields: [schoolId, staffMembershipId], references: [schoolId, id], onDelete: Restrict)
+  appointments Appointment[]
+
+  @@unique([schoolId, staffMembershipId, date, startTime])
+  @@unique([schoolId, id])
+  @@index([schoolId, date])
+}
+
+// A parent's booking of one slot about one linked child. The staff member confirms or declines;
+// either side can cancel. A reschedule cancels this one and books another (rescheduledFromId links
+// them; no FK). The migration adds a partial unique index: one live (requested or confirmed)
+// appointment per slot.
+model Appointment {
+  id                 String            @id @default(cuid())
+  schoolId           String
+  slotId             String
+  learnerId          String
+  parentMembershipId String
+  reason             AppointmentReason
+  note               String?
+  status             AppointmentStatus @default(requested)
+  rescheduledFromId  String?
+  decidedAt          DateTime?
+  cancelledAt        DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  school  School           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  slot    ConsultationSlot @relation(fields: [schoolId, slotId], references: [schoolId, id], onDelete: Restrict)
+  learner LearnerProfile   @relation(fields: [schoolId, learnerId], references: [schoolId, id], onDelete: Restrict)
+  parent  Membership       @relation("AppointmentParent", fields: [schoolId, parentMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, parentMembershipId])
+  @@index([schoolId, slotId])
+}
+
+// One thread between a parent and a staff member who teaches their child, about that child.
+model Conversation {
+  id                 String             @id @default(cuid())
+  schoolId           String
+  learnerId          String
+  parentMembershipId String
+  staffMembershipId  String
+  status             ConversationStatus @default(open)
+  closedAt           DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  school   School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  learner  LearnerProfile @relation(fields: [schoolId, learnerId], references: [schoolId, id], onDelete: Restrict)
+  parent   Membership     @relation("ConversationParent", fields: [schoolId, parentMembershipId], references: [schoolId, id], onDelete: Restrict)
+  staff    Membership     @relation("ConversationStaff", fields: [schoolId, staffMembershipId], references: [schoolId, id], onDelete: Restrict)
+  messages Message[]
+
+  @@unique([schoolId, learnerId, parentMembershipId, staffMembershipId])
+  @@unique([schoolId, id])
+  @@index([schoolId, staffMembershipId])
+  @@index([schoolId, parentMembershipId])
+}
+
+// One message. Append-only. deliverAt is sentAt inside office hours, else the next opening
+// (src/server/services/officeHours.ts); nobody else sees it, and no email goes out, before then.
+// The audit log records ids and length only, never the text (POPIA).
+model Message {
+  id                 String   @id @default(cuid())
+  schoolId           String
+  conversationId     String
+  authorMembershipId String
+  body               String
+  sentAt             DateTime @default(now())
+  deliverAt          DateTime
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  conversation Conversation @relation(fields: [schoolId, conversationId], references: [schoolId, id], onDelete: Restrict)
+  author       Membership   @relation("MessageAuthor", fields: [schoolId, authorMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, conversationId, sentAt])
 }

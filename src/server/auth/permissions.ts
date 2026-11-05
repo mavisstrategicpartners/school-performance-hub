@@ -57,7 +57,12 @@ export type Actor = {
   linkedClassIds: readonly string[];
   /** Parent: staff who teach their linked children. */
   linkedStaffMembershipIds: readonly string[];
+  /** Learner: their own grade. Parent: their linked children's grades. Staff: empty. */
+  gradeIds: readonly string[];
 };
+
+/** Who a notice is for (NoticeAudience in the schema). */
+export type NoticeAudience = "school" | "staff" | "parents" | "learners";
 
 export type AnyActor = Actor | PlatformActor;
 
@@ -112,7 +117,10 @@ export type SchoolResource = InSchool &
       }
     | { type: "consultationSlot"; staffMembershipId: string }
     | { type: "appointment"; learnerId: string; staffMembershipId: string; bookedByUserId?: string }
-    | { type: "notice" }
+    // Week 9. A grade narrows a parents/learners/school notice to that grade's families.
+    | { type: "notice"; audience: NoticeAudience; gradeId: string | null }
+    // Provisional (not in signed matrix v1.0): consent forms are created like notices (G-05).
+    | { type: "consentRequest"; gradeId: string | null }
     | { type: "consent"; learnerId: string }
     | { type: "message"; learnerId: string; staffMembershipId: string }
     | { type: "dashboard"; departmentId?: string }
@@ -138,6 +146,18 @@ const is = (actor: Actor, ...roles: Role[]) => roles.includes(actor.role);
 const headsDept = (actor: Actor, departmentId: string | undefined) =>
   actor.role === "hod" && departmentId !== undefined && actor.departmentIds.includes(departmentId);
 
+// No grade means the whole school; otherwise one of the actor's (own or linked children's) grades.
+const inGrade = (actor: Actor, gradeId: string | null) =>
+  gradeId === null || actor.gradeIds.includes(gradeId);
+
+// Staff see every school-wide and staff notice; parents and learners their own audience's and
+// the school's, narrowed by grade.
+function noticeTargets(actor: Actor, audience: NoticeAudience, gradeId: string | null) {
+  if (STAFF.includes(actor.role)) return audience === "school" || audience === "staff";
+  const own = actor.role === "parent" ? "parents" : "learners";
+  return (audience === "school" || audience === own) && inGrade(actor, gradeId);
+}
+
 export function can(actor: AnyActor, action: Action, resource: Resource): boolean {
   if (actor.kind === "platform") return canPlatform(actor, action, resource);
   if (!("schoolId" in resource) || resource.schoolId !== actor.schoolId) return false;
@@ -148,8 +168,9 @@ export function can(actor: AnyActor, action: Action, resource: Resource): boolea
 
 // School content a system admin may READ in support mode, inside the one school of the session.
 // Deliberately excluded even in support mode: missed-lesson reports (learner reporter identities,
-// G-01), learner risk, consent, staff status, relief, consultations, appointments, dashboards,
-// the school's own audit log and retention settings.
+// G-01), learner risk, consent, staff status, relief, consultations, appointments, parent-staff
+// messages (private correspondence, week 9), dashboards, the school's own audit log and retention
+// settings.
 const SUPPORT_READABLE = new Set<SchoolResource["type"]>([
   "school",
   "user",
@@ -161,7 +182,6 @@ const SUPPORT_READABLE = new Set<SchoolResource["type"]>([
   "learnerProfile",
   "referral",
   "notice",
-  "message",
 ]);
 
 const PLATFORM_SCHOOL_ACTIONS: readonly Action[] = [
@@ -418,8 +438,20 @@ function canInSchool(actor: Actor, action: Action, resource: SchoolResource): bo
     }
 
     case "notice":
-      if (action === "read") return true;
+      // Matrix: read / acknowledge "if targeted". Publishers manage (drafts, acknowledgements)
+      // through create / update.
+      if (action === "read") return noticeTargets(actor, resource.audience, resource.gradeId);
       if (action === "create" || action === "update") return is(actor, "principal", "admin"); // G-05
+      return false;
+
+    case "consentRequest":
+      if (action === "create" || action === "update") return is(actor, "principal", "admin");
+      if (action === "read") {
+        return (
+          is(actor, "principal", "admin") ||
+          (actor.role === "parent" && inGrade(actor, resource.gradeId))
+        );
+      }
       return false;
 
     case "consent":
@@ -442,6 +474,7 @@ function canInSchool(actor: Actor, action: Action, resource: SchoolResource): bo
         actor.linkedLearnerIds.includes(resource.learnerId) &&
         actor.linkedStaffMembershipIds.includes(resource.staffMembershipId);
       if (action === "create" || action === "read") return ownStaff || parentLinked;
+      if (action === "update") return ownStaff; // close the conversation
       return false;
     }
 
