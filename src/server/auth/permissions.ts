@@ -99,6 +99,10 @@ export type SchoolResource = InSchool &
         classIds: readonly string[];
         departmentIds: readonly string[];
       }
+    // Week 8. Recording these isn't in the signed matrix; provisional: the class's own teachers.
+    // Reading them is learnerRisk's rule (the data layer checks learnerRisk.read).
+    | { type: "attendance"; classId: string }
+    | { type: "missedWork"; classId: string; teacherMembershipId: string }
     | {
         type: "referral";
         learnerId: string;
@@ -341,6 +345,26 @@ function canInSchool(actor: Actor, action: Action, resource: SchoolResource): bo
       if (actor.role === "teacher") return overlaps(actor.classIds, resource.classIds);
       if (actor.role === "hod") return overlaps(actor.departmentIds, resource.departmentIds);
       return is(actor, "principal");
+
+    // PROVISIONAL (not in signed matrix v1.0; pending MSP): who records attendance and missed work.
+    // Change these two cases when MSP confirms.
+    case "attendance":
+      // Take the register: anyone who teaches the class.
+      if (action === "create" || action === "update") {
+        return TEACHING.includes(actor.role) && actor.classIds.includes(resource.classId);
+      }
+      return false;
+
+    case "missedWork":
+      // Log or resolve missed work: the teacher of that class and subject.
+      if (action === "create" || action === "update") {
+        return (
+          TEACHING.includes(actor.role) &&
+          actor.classIds.includes(resource.classId) &&
+          resource.teacherMembershipId === actor.membershipId
+        );
+      }
+      return false;
 
     case "referral": {
       const owner =

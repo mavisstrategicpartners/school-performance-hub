@@ -17,6 +17,9 @@ export function navFor(role: Role) {
     { href: "/teacher/pacing", label: "My pacing" },
     { href: "/teacher/timetable", label: "My timetable" },
     { href: "/teacher/reports", label: "Lesson reports" },
+    { href: "/teacher/attendance", label: "Attendance" },
+    { href: "/teacher/learners", label: "Learners" },
+    { href: "/teacher/referrals", label: "Referrals" },
     ...(role === "hod"
       ? [
           { href: "/hod/pacing", label: "Department pacing" },

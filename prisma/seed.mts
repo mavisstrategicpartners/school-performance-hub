@@ -20,6 +20,7 @@ import { PrismaClient } from "../src/generated/prisma/client";
 import {
   CLASSES,
   DEMO_PACING_NOTES,
+  DEMO_REFERRAL,
   DEMO_TERM,
   DEPARTMENTS,
   GRADES,
@@ -32,6 +33,7 @@ import {
   TERM,
   TERMS,
   buildCurriculumPlan,
+  buildEarlyWarningPlan,
   buildSeedPlan,
 } from "./seed-plan";
 
@@ -54,6 +56,7 @@ if (process.env.NODE_ENV === "production") {
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 const plan = buildSeedPlan();
 const curriculum = buildCurriculumPlan(plan);
+const earlyWarning = buildEarlyWarningPlan(plan);
 const passwordHash = await hashPassword(SEED_PASSWORD);
 const created: Record<string, number> = {};
 
@@ -357,6 +360,66 @@ const result = await prisma.$transaction(
       })
     ).count;
 
+    // ── Learner early warning (demo term): registers, missed work and one overdue referral.
+    // Missed work and referrals have no natural key, so they go only into a school with none. ──
+    created.AttendanceRecord = (
+      await tx.attendanceRecord.createMany({
+        data: earlyWarning.attendance.map((a) => ({
+          schoolId,
+          learnerId: learnerId.get(a.admissionNumber)!,
+          date: new Date(a.date),
+          status: a.status,
+          recordedByMembershipId: staffKeyToMembership.get(a.teacherKey)!,
+        })),
+        skipDuplicates: true,
+      })
+    ).count;
+    created.MissedWork = (await tx.missedWork.count({ where: { schoolId } }))
+      ? 0
+      : (
+          await tx.missedWork.createMany({
+            data: earlyWarning.missedWork.map((w) => ({
+              schoolId,
+              learnerId: learnerId.get(w.admissionNumber)!,
+              classSubjectId: classSubjectId.get(
+                `${classId.get(w.class)}|${subjectId.get(w.subject)}`,
+              )!,
+              title: w.title,
+              dueDate: new Date(w.dueDate),
+              recordedByMembershipId: staffKeyToMembership.get(w.teacherKey)!,
+            })),
+          })
+        ).count;
+    created.Referral = 0;
+    if (!(await tx.referral.count({ where: { schoolId } }))) {
+      const r = DEMO_REFERRAL;
+      const learner = plan.learners.filter((l) => l.class === r.class)[r.placeInClass];
+      const owner = staffKeyToMembership.get(r.ownerKey)!;
+      const referral = await tx.referral.create({
+        data: {
+          schoolId,
+          learnerId: learnerId.get(learner.admissionNumber)!,
+          reason: r.reason,
+          ownerMembershipId: owner,
+          dueDate: new Date(r.dueDate),
+          createdByMembershipId: owner,
+          createdAt: new Date(r.createdAt),
+        },
+      });
+      await tx.referralEntry.createMany({
+        data: r.entries.map((e) => ({
+          schoolId,
+          referralId: referral.id,
+          kind: e.kind,
+          body: e.body,
+          authorMembershipId: owner,
+          createdAt: new Date(e.createdAt),
+        })),
+      });
+      created.Referral = 1;
+      created.ReferralEntry = r.entries.length;
+    }
+
     // ── Audit: one system row per record type actually created this run ──
     const auditRows = Object.entries(created)
       .filter(([, count]) => count > 0)
@@ -380,6 +443,9 @@ const result = await prisma.$transaction(
       curriculumTopics: await tx.curriculumTopic.count({ where: { schoolId } }),
       lessonRecords: await tx.lessonRecord.count({ where: { schoolId } }),
       pacingNotes: await tx.pacingNote.count({ where: { schoolId } }),
+      attendanceRecords: await tx.attendanceRecord.count({ where: { schoolId } }),
+      missedWork: await tx.missedWork.count({ where: { schoolId } }),
+      referrals: await tx.referral.count({ where: { schoolId } }),
       auditRowsWritten: auditRows.length,
     };
     return { schoolId, totals };

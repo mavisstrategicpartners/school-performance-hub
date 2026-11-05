@@ -114,6 +114,25 @@ enum MissedLessonCaseStatus {
   dismissed
 }
 
+// Mvp-plan week 8. Late counts as present for risk (it is shown, not scored).
+enum AttendanceStatus {
+  present
+  absent
+  late
+}
+
+enum ReferralStatus {
+  open
+  closed
+}
+
+// What happened on a referral: an action taken, an evidence note, or a contact with a parent.
+enum ReferralEntryKind {
+  action
+  evidence
+  parent_contact
+}
+
 // ─── Identity ──────────────────────────────────────────────
 
 // School = Better Auth "organization" (renamed via plugin schema config)
@@ -154,6 +173,10 @@ model School {
   reliefs       ReliefAssignment[]
   missedCases   MissedLessonCase[]
   missedReports MissedLessonReport[]
+  attendance    AttendanceRecord[]
+  missedWork    MissedWork[]
+  referrals     Referral[]
+  referralLog   ReferralEntry[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -212,6 +235,11 @@ model Membership {
   reliefsAssigned   ReliefAssignment[]   @relation("ReliefAssignedBy")
   missedCases       MissedLessonCase[]   @relation("MissedCaseTeacher")
   missedReports     MissedLessonReport[] @relation("MissedReportReporter")
+  attendanceTaken   AttendanceRecord[]   @relation("AttendanceRecordedBy")
+  missedWorkLogged  MissedWork[]         @relation("MissedWorkRecordedBy")
+  referralsOwned    Referral[]           @relation("ReferralOwner")
+  referralsCreated  Referral[]           @relation("ReferralCreatedBy")
+  referralEntries   ReferralEntry[]      @relation("ReferralEntryAuthor")
 
   @@unique([schoolId, userId])
   @@unique([schoolId, id])
@@ -473,6 +501,7 @@ model ClassSubject {
   teacher Membership? @relation("ClassSubjectTeacher", fields: [teacherMembershipId], references: [id], onDelete: SetNull)
 
   pacingNotes PacingNote[]
+  missedWork  MissedWork[]
 
   @@unique([classId, subjectId])
   @@unique([schoolId, id])
@@ -658,10 +687,13 @@ model LearnerProfile {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  school     School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  class      Class          @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: Restrict)
-  membership Membership?    @relation("LearnerAccount", fields: [membershipId], references: [id], onDelete: Restrict)
+  school     School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class      Class              @relation(fields: [schoolId, classId], references: [schoolId, id], onDelete: Restrict)
+  membership Membership?        @relation("LearnerAccount", fields: [membershipId], references: [id], onDelete: Restrict)
   guardians  GuardianLink[]
+  attendance AttendanceRecord[]
+  missedWork MissedWork[]
+  referrals  Referral[]
 
   @@unique([schoolId, admissionNumber])
   @@unique([schoolId, id])
@@ -796,4 +828,100 @@ model MissedLessonReport {
   @@unique([schoolId, caseId, reporterMembershipId])
   @@unique([schoolId, id])
   @@index([schoolId, reporterMembershipId, date])
+}
+
+// ─── Learner early warning and intervention (week 8) ───────
+
+// One learner's attendance on one school day: the class register, taken by a teacher of the class
+// (provisional: the signed matrix doesn't name who records it). Retaking it replaces the row.
+model AttendanceRecord {
+  id                     String           @id @default(cuid())
+  schoolId               String
+  learnerId              String
+  date                   DateTime         @db.Date
+  status                 AttendanceStatus
+  recordedByMembershipId String
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  school     School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  learner    LearnerProfile @relation(fields: [schoolId, learnerId], references: [schoolId, id], onDelete: Restrict)
+  recordedBy Membership     @relation("AttendanceRecordedBy", fields: [schoolId, recordedByMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, learnerId, date])
+  @@unique([schoolId, id])
+  @@index([schoolId, date])
+}
+
+// A piece of work a learner didn't hand in, logged by the teacher of that class and subject.
+// resolvedAt: handed in late or otherwise dealt with; it then stops counting towards risk.
+model MissedWork {
+  id                     String    @id @default(cuid())
+  schoolId               String
+  learnerId              String
+  classSubjectId         String
+  title                  String
+  dueDate                DateTime  @db.Date
+  recordedByMembershipId String
+  resolvedAt             DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  school       School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  learner      LearnerProfile @relation(fields: [schoolId, learnerId], references: [schoolId, id], onDelete: Restrict)
+  classSubject ClassSubject   @relation(fields: [schoolId, classSubjectId], references: [schoolId, id], onDelete: Restrict)
+  recordedBy   Membership     @relation("MissedWorkRecordedBy", fields: [schoolId, recordedByMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, learnerId, dueDate])
+}
+
+// A referral about one learner: why, who owns it, by when. The owner (or the Principal) logs
+// actions, evidence and parent contacts, and closes it with an outcome. Open past its due date it
+// is overdue, and escalated to the Principal. The migration adds a CHECK: a closed referral always
+// has its outcome, who closed it and when.
+model Referral {
+  id                    String         @id @default(cuid())
+  schoolId              String
+  learnerId             String
+  reason                String
+  ownerMembershipId     String
+  dueDate               DateTime       @db.Date
+  status                ReferralStatus @default(open)
+  outcome               String?
+  // Set only from the closing member's own session (src/server/db/referral.ts); no FK
+  closedByMembershipId  String?
+  closedAt              DateTime?
+  createdByMembershipId String
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  school    School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  learner   LearnerProfile  @relation(fields: [schoolId, learnerId], references: [schoolId, id], onDelete: Restrict)
+  owner     Membership      @relation("ReferralOwner", fields: [schoolId, ownerMembershipId], references: [schoolId, id], onDelete: Restrict)
+  createdBy Membership      @relation("ReferralCreatedBy", fields: [schoolId, createdByMembershipId], references: [schoolId, id], onDelete: Restrict)
+  entries   ReferralEntry[]
+
+  @@unique([schoolId, id])
+  @@index([schoolId, status, dueDate])
+  @@index([schoolId, learnerId])
+  @@index([schoolId, ownerMembershipId])
+}
+
+// One line in a referral's log. Append-only: never edited or deleted.
+model ReferralEntry {
+  id                 String            @id @default(cuid())
+  schoolId           String
+  referralId         String
+  kind               ReferralEntryKind
+  body               String
+  authorMembershipId String
+  createdAt          DateTime          @default(now())
+
+  school   School     @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  referral Referral   @relation(fields: [schoolId, referralId], references: [schoolId, id], onDelete: Restrict)
+  author   Membership @relation("ReferralEntryAuthor", fields: [schoolId, authorMembershipId], references: [schoolId, id], onDelete: Restrict)
+
+  @@unique([schoolId, id])
+  @@index([schoolId, referralId])
 }
