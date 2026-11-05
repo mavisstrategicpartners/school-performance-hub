@@ -443,6 +443,20 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const COVERED = [2, 3, 1, 4, 2, 0];
 const MISSED_REASONS = ["load_shedding", "school_event", "absent"] as const;
 
+// School days of the demo term up to the end of the history, with their timetable weekday.
+function historyDays() {
+  const days: { date: string; day: (typeof WEEKDAYS)[number] }[] = [];
+  for (
+    let d = utc(DEMO_TERM.startDate);
+    d <= utc(DEMO_HISTORY_THROUGH);
+    d = new Date(d.getTime() + DAY_MS)
+  ) {
+    const wd = d.getUTCDay();
+    if (wd >= 1 && wd <= 5) days.push({ date: iso(d), day: WEEKDAYS[wd - 1] });
+  }
+  return days;
+}
+
 export function buildCurriculumPlan(plan: SeedPlan) {
   const topics = GRADES.flatMap((g) =>
     SUBJECTS.flatMap((s) =>
@@ -455,16 +469,7 @@ export function buildCurriculumPlan(plan: SeedPlan) {
     ),
   );
 
-  // School days of the demo term up to the end of the history, with their timetable weekday.
-  const days: { date: string; day: (typeof WEEKDAYS)[number] }[] = [];
-  for (
-    let d = utc(DEMO_TERM.startDate);
-    d <= utc(DEMO_HISTORY_THROUGH);
-    d = new Date(d.getTime() + DAY_MS)
-  ) {
-    const wd = d.getUTCDay();
-    if (wd >= 1 && wd <= 5) days.push({ date: iso(d), day: WEEKDAYS[wd - 1] });
-  }
+  const days = historyDays();
 
   // For each class-subject, its lessons in date order. Topics are marked done on every second
   // lesson; classes that are behind also have one lesson marked not done, recovered later.
@@ -528,6 +533,69 @@ export const DEMO_PACING_NOTES = [
     createdAt: "2026-10-26T13:30:00.000Z",
   },
 ] as const;
+
+// ── Learner early warning (demo term) ──
+// The register for every school day of the history, and some missed work, so each class shows
+// red, amber and green learners (src/server/services/risk.ts). Patterns by a learner's place in
+// their class (0–24). The history is fixed, so it leaves the 28-day risk window about four weeks
+// after DEMO_HISTORY_THROUGH, like the lesson records.
+const ABSENT_ON: Record<number, number[]> = { 0: [1, 3, 6], 1: [4] }; // day indexes: red, amber
+const LATE_ON: Record<number, number[]> = { 5: [2] };
+const MISSED_WORK: Record<number, number> = { 0: 1, 2: 2, 3: 4 }; // amber at 2, red at 4
+
+export function buildEarlyWarningPlan(plan: SeedPlan) {
+  const days = historyDays().map((d) => d.date);
+  // The register is taken by the class's English teacher; missed work by its Mathematics teacher.
+  const teacherOf = (cls: string, subject: string) =>
+    plan.classSubjects.find((cs) => cs.class === cls && cs.subject === subject)!.teacherKey;
+
+  const attendance = plan.learners.flatMap((l, i) =>
+    days.map((date, d) => ({
+      admissionNumber: l.admissionNumber,
+      date,
+      status: ABSENT_ON[i % 25]?.includes(d)
+        ? ("absent" as const)
+        : LATE_ON[i % 25]?.includes(d)
+          ? ("late" as const)
+          : ("present" as const),
+      teacherKey: teacherOf(l.class, "English Home Language"),
+    })),
+  );
+  const missedWork = plan.learners.flatMap((l, i) =>
+    Array.from({ length: MISSED_WORK[i % 25] ?? 0 }, (_, n) => ({
+      admissionNumber: l.admissionNumber,
+      class: l.class,
+      subject: "Mathematics",
+      title: `Homework ${n + 1}`,
+      dueDate: days[days.length - 1 - n * 2],
+      teacherKey: teacherOf(l.class, "Mathematics"),
+    })),
+  );
+  return { days, attendance, missedWork };
+}
+
+// One referral on a red learner in 10A, past its due date, so the Principal sees an escalation.
+// Written only into a school with no referrals yet.
+export const DEMO_REFERRAL = {
+  class: "10A",
+  placeInClass: 0,
+  ownerKey: "teacher-1",
+  reason: "Absent three days in the first two weeks of term, and maths homework outstanding.",
+  dueDate: "2026-10-30",
+  createdAt: "2026-10-23T12:00:00.000Z",
+  entries: [
+    {
+      kind: "parent_contact",
+      body: "Phoned the learner's mother. She says transport has been unreliable.",
+      createdAt: "2026-10-23T13:00:00.000Z",
+    },
+    {
+      kind: "action",
+      body: "Asked the class teacher to check in each morning this week.",
+      createdAt: "2026-10-26T08:00:00.000Z",
+    },
+  ],
+} as const;
 
 // ── Platform (dev only) ──
 // The dev seed's system administrator (G-23): created directly by the seed, never through

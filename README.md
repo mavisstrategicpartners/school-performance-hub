@@ -136,7 +136,7 @@ token's hex source and WCAG ratio in a comment. Components use the Tailwind name
 | `pnpm lint`                    | ESLint (includes the "no direct Prisma outside `src/server/db/`" rule)         |
 | `pnpm typecheck`               | TypeScript, strict                                                             |
 | `pnpm test`                    | Vitest unit + integration tests (needs `pnpm db:up`; uses database `sph_test`) |
-| `pnpm test:e2e`                | Playwright end-to-end tests (production build, phone viewport)                 |
+| `pnpm test:e2e`                | Playwright end-to-end tests (production build, phone viewport; needs `db:up`)  |
 | `pnpm bootstrap:school`        | Create a fictional school and its first School Admin                           |
 | `pnpm system:add-admin`        | Create the **first** system administrator (refuses if one exists)              |
 | `pnpm format` / `format:check` | Prettier                                                                       |

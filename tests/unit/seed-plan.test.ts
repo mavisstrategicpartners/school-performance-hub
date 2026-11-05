@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { riskOf } from "@/server/services/risk";
+
 import {
   CLASSES,
   CURRICULUM,
   DEMO_PACING_NOTES,
+  DEMO_REFERRAL,
   DEMO_TERM,
   DEPARTMENTS,
   GRADES,
@@ -13,6 +16,7 @@ import {
   SUBJECTS,
   TERM,
   buildCurriculumPlan,
+  buildEarlyWarningPlan,
   buildSeedPlan,
 } from "../../prisma/seed-plan";
 
@@ -141,6 +145,53 @@ describe("seed plan: curriculum (demo term)", () => {
         (r) => r.class === comment.class && r.subject === comment.subject && r.status === "done",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("seed plan: learner early warning (demo term)", () => {
+  const { days, attendance, missedWork } = buildEarlyWarningPlan(plan);
+  const factsOf = (admissionNumber: string) => {
+    const marks = attendance.filter((a) => a.admissionNumber === admissionNumber);
+    const count = (s: string) => marks.filter((m) => m.status === s).length;
+    return {
+      present: count("present"),
+      late: count("late"),
+      absent: count("absent"),
+      missedWork: missedWork.filter((w) => w.admissionNumber === admissionNumber).length,
+    };
+  };
+
+  it("takes a register for every learner on every school day of the history, once", () => {
+    expect(days.length).toBeGreaterThanOrEqual(5); // enough for attendance to be judged
+    expect(attendance).toHaveLength(plan.learners.length * days.length);
+    const keys = new Set(attendance.map((a) => `${a.admissionNumber}|${a.date}`));
+    expect(keys.size).toBe(attendance.length);
+    expect(missedWork.every((w) => days.includes(w.dueDate))).toBe(true);
+  });
+
+  it("gives every class red, amber and green learners", () => {
+    for (const c of CLASSES) {
+      const levels = new Set(
+        plan.learners
+          .filter((l) => l.class === c.name)
+          .map((l) => riskOf(factsOf(l.admissionNumber)).risk),
+      );
+      expect([...levels].sort()).toEqual(["amber", "green", "red"]);
+    }
+  });
+
+  it("refers a red learner, owned by a teacher of their class, already overdue", () => {
+    const learner = plan.learners.filter((l) => l.class === DEMO_REFERRAL.class)[
+      DEMO_REFERRAL.placeInClass
+    ];
+    expect(riskOf(factsOf(learner.admissionNumber)).risk).toBe("red");
+    expect(
+      plan.classSubjects.some(
+        (cs) => cs.class === DEMO_REFERRAL.class && cs.teacherKey === DEMO_REFERRAL.ownerKey,
+      ),
+    ).toBe(true);
+    expect(DEMO_REFERRAL.dueDate < DEMO_TERM.endDate).toBe(true);
+    expect(DEMO_REFERRAL.dueDate > DEMO_REFERRAL.createdAt.slice(0, 10)).toBe(true);
   });
 });
 

@@ -242,6 +242,43 @@ resets are user-global auth events and are not written to a school's audit log.
 - **Not yet built:** notifying the teacher or HOD (they see it on their next visit); reporting an
   earlier day's lesson; appeals or reopening a decided case.
 
+## Learner early warning and intervention (week 8)
+
+- **Indicators:** `AttendanceRecord` (one mark per learner per day: present, absent, late) and
+  `MissedWork` (one piece of work a learner didn't hand in, for one class-subject, resolvable).
+  Marks import comes later.
+- **Who records them** isn't in the signed matrix. Provisionally: anyone who teaches the class
+  takes its register (`can()`: `attendance`), and only the subject's teacher logs or resolves its
+  missed work (`missedWork`). Retaking a register replaces the marks; only new or changed marks are
+  audited (`attendance.create|update`). Missed work can't be logged before it was due.
+- **Risk rule** (`riskOf()`, `src/server/services/risk.ts`): over the last `RISK_WINDOW_DAYS` (28)
+  days, attendance (present + late over days recorded, judged from 5 recorded days) below 90% is
+  amber and below 80% red; 2 unresolved pieces of missed work due in the window are amber, 4 red.
+  The learner's level is the worst indicator, and each flagged indicator is a visible reason.
+  Computed on read, not stored.
+- **Who sees the list (role matrix v1.0 "View learner risk list"):** a Teacher their own classes,
+  an HOD the classes their department teaches, the Principal everyone. Never the Admin (G-19),
+  learners or parents; support mode can't read it.
+- **Referrals** (`Referral`, append-only `ReferralEntry`): a reason, an owner (Teacher, HOD or
+  Principal), a due date after today, a log of actions, evidence notes and parent contacts, and an
+  outcome on closing (a CHECK constraint ties `closed` to an outcome, closer and time). Create:
+  Teacher for their own learners, HOD for their department's, Principal anyone. Act and close: the
+  owner or the Principal. Read: the owner, an HOD whose department teaches the learner, the
+  Principal; so a Teacher who hands a referral to someone else stops seeing it. Audited as
+  `referral.create|close` and `referralEntry.create`.
+- **Escalation:** an open referral past its due date is overdue. It shows first, in red, on every
+  list that includes it; the Principal sees all of them ("escalated to you"). No email yet.
+- **Screens:** `/teacher/attendance` (today's register), `/teacher/learners` (the list, by class),
+  `/teacher/learners/[id]` (reasons, attendance, missed work, referrals), `/teacher/referrals` and
+  `/teacher/referrals/[id]`. For Teachers, HODs and the Principal.
+- **Provisional for MSP:** the thresholds above, and who records attendance and missed work.
+- **Not yet built:** parents seeing outcomes (week 9), notifications, registers for past days,
+  marks as an indicator.
+- **Deferred (first item for week 9, before the next demo):** the risk window is fixed to demo
+  history ending 23 Oct 2026 (`DEMO_HISTORY_THROUGH`). Register data falls out of the 28-day window
+  in mid-November 2026, after which every seeded learner reads green. Move or roll the demo history
+  forward.
+
 ## System administration (G-21–G-27)
 
 > **MVP expansion note:** system_admin is a deliberate MVP expansion beyond the MVP Development
@@ -279,7 +316,10 @@ production): 6 grades and classes, 20 staff, 150 learners with username logins, 
 150 guardian links and a conflict-free 210-lesson timetable for each of two terms: 2026 Term 4
 (13 Oct – 9 Dec 2026, the demo term running now) and 2027 Term 1. The demo term also has 252
 CAPS-style topics (six weeks × seven subjects × six grades) and lesson records for weeks 1–2,
-spread so every teacher's pacing shows Behind, On pace and Ahead. It creates only what
+spread so every teacher's pacing shows Behind, On pace and Ahead. The same history days have a
+register for every learner and some missed work, so every class shows red, amber and green
+learners, plus one overdue referral in 10A (week 8). The history is fixed (`DEMO_HISTORY_THROUGH`),
+so it drops out of the 28-day risk window from mid-November 2026. It creates only what
 is missing and never deletes, so re-running changes nothing. The plan is pure data in
 `prisma/seed-plan.ts`, unit-tested for shape and for no double-booking.
 
@@ -390,8 +430,8 @@ Development is fully local: no Git hosting, no Vercel, no Neon. Local Docker Pos
 
 Week numbers and version tags diverged when system administration was inserted as `v0.4`
 (15 Oct 2026) and the brand pass as `v0.4.1`. The week-4 curriculum tracker ships as `v0.5`, not
-the plan's `v0.4`. From now on each release takes the next available tag, not the MVP plan's
-number.
+the plan's `v0.4`. Weeks 4–6 merged together as `v0.5`. Week 7 was tagged `v0.7.0` to bring the
+tag back in line with the week number (there is no `v0.6`).
 
 ## Local setup
 

@@ -159,6 +159,20 @@ const r = {
     classIds: ["c9"],
     departmentIds: ["d2"],
   },
+  attendanceC1: { schoolId: S, type: "attendance", classId: "c1" },
+  attendanceC9: { schoolId: S, type: "attendance", classId: "c9" },
+  missedWorkC1Teacher: {
+    schoolId: S,
+    type: "missedWork",
+    classId: "c1",
+    teacherMembershipId: "m-teacher",
+  },
+  missedWorkC1Other: {
+    schoolId: S,
+    type: "missedWork",
+    classId: "c1",
+    teacherMembershipId: "m-other",
+  },
   referralL1OwnedByTeacher: {
     schoolId: S,
     type: "referral",
@@ -253,6 +267,12 @@ const cases: Case[] = [
   ["teacher", "read", "riskL2", false], ["hod", "read", "riskL1", true], ["hod", "read", "riskL2", false],
   ["principal", "read", "riskL2", true], ["admin", "read", "riskL1", false], ["parent", "read", "riskL1", false],
   ["learner", "read", "riskL1", false],
+  // ── Attendance & missed work (week 8, provisional: the class's own teachers) ──
+  ["teacher", "create", "attendanceC1", true], ["teacher", "update", "attendanceC1", true], ["teacher", "create", "attendanceC9", false],
+  ["hod", "create", "attendanceC1", false], ["principal", "create", "attendanceC1", false], ["admin", "create", "attendanceC1", false],
+  ["learner", "create", "attendanceC1", false], ["parent", "create", "attendanceC1", false], ["teacher", "read", "attendanceC1", false],
+  ["teacher", "create", "missedWorkC1Teacher", true], ["teacher", "update", "missedWorkC1Teacher", true], ["teacher", "create", "missedWorkC1Other", false],
+  ["hod", "create", "missedWorkC1Teacher", false], ["admin", "create", "missedWorkC1Teacher", false],
   // ── Referrals ──
   ["teacher", "create", "referralL1OwnedByTeacher", true], ["teacher", "create", "referralL2", false], ["hod", "create", "referralL2", false],
   ["principal", "create", "referralL2", true], ["teacher", "update", "referralL1OwnedByTeacher", true], ["teacher", "approve", "referralL1OwnedByTeacher", true],

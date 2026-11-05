@@ -276,6 +276,54 @@ export const caseDecisionInput = z.object({
   recoveryDate: isoDate.optional().or(z.literal("").transform(() => undefined)),
 });
 
+// ─── Learner early warning and intervention ────────────────
+
+// Today's register for one class: the server sets the date from the school's timezone.
+export const ATTENDANCE_STATUSES = ["present", "absent", "late"] as const;
+export const ATTENDANCE_LABELS: Record<(typeof ATTENDANCE_STATUSES)[number], string> = {
+  present: "Present",
+  absent: "Absent",
+  late: "Late",
+};
+export const attendanceInput = z.object({
+  classId: id,
+  entries: z
+    .array(z.object({ learnerId: id, status: z.enum(ATTENDANCE_STATUSES) }))
+    .min(1, "The class has no learners")
+    .max(200),
+});
+
+export const missedWorkInput = z.object({
+  learnerId: id,
+  classSubjectId: z.string().trim().min(1, "Choose the subject"),
+  title: z.string().trim().min(2, "Say what the work was").max(120),
+  dueDate: isoDate,
+});
+
+export const referralInput = z.object({
+  learnerId: id,
+  reason: z.string().trim().min(5, "Say briefly why you are referring this learner").max(1000),
+  ownerMembershipId: z.string().trim().min(1, "Choose who owns the referral"),
+  dueDate: isoDate,
+});
+
+export const REFERRAL_ENTRY_KINDS = ["action", "evidence", "parent_contact"] as const;
+export const REFERRAL_ENTRY_LABELS: Record<(typeof REFERRAL_ENTRY_KINDS)[number], string> = {
+  action: "Action taken",
+  evidence: "Evidence note",
+  parent_contact: "Parent contact",
+};
+export const referralEntryInput = z.object({
+  referralId: id,
+  kind: z.enum(REFERRAL_ENTRY_KINDS, { error: "Choose what this is" }),
+  body: z.string().trim().min(2, "Write the note first").max(1000),
+});
+
+export const referralCloseInput = z.object({
+  referralId: id,
+  outcome: z.string().trim().min(5, "Describe the outcome").max(1000),
+});
+
 // A note on one class-subject's pacing. Who may write which kind is can()'s job (pacing.approve
 // for comment / acknowledgement, pacing.respond for response); the term and week come from today.
 export const PACING_NOTE_KINDS = ["comment", "acknowledgement", "response"] as const;
