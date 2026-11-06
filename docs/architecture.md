@@ -379,6 +379,17 @@ Re-run the seed before a demo to bring it up to date. It creates only what
 is missing and never deletes, so re-running changes nothing. The plan is pure data in
 `prisma/seed-plan.ts`, unit-tested for shape and for no double-booking.
 
+**Riverside High School** (`prisma/riverside.ts`) is a second, separate demo school for
+presentations, written by the same `pnpm db:seed` run: one account per role (shared demo password
+`Password123!`; the learner signs in by username, G-03/G-09), Grades 10–11, three classes, a
+weekday timetable in 2026 Term 4 and 2027 Term 1 with weekly topics, a red, an amber and green
+learners in the Teacher's class 10A (registers for the last 14 days, missed work across the risk
+window, both by date), one open referral, one Grade 10 parents' notice and consent form, and the
+Teacher's meeting slots on the next two weekdays. Same rules as the main seed: creates only what is
+missing, only in the school it created (its own metadata marker), one system audit row per record
+type. `tests/integration/riverside.test.ts` runs the same writer on the test database and signs in
+as each account to prove what each role sees.
+
 ## Email (decision G-12)
 
 `sendEmail()` uses Resend when `RESEND_API_KEY` is set, otherwise SMTP to the local Mailpit

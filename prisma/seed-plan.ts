@@ -560,7 +560,7 @@ const LATE_EVERY: Record<number, number> = { 5: 4 };
 const MISSED_WORK_EVERY: Record<number, number> = { 0: 20, 2: 8, 3: 4 };
 
 // Weekdays since WEEKDAY_EPOCH: the same number for a date on every run.
-function weekdayNumber(date: string) {
+export function weekdayNumber(date: string) {
   const days = (utc(date).getTime() - utc(WEEKDAY_EPOCH).getTime()) / DAY_MS;
   return Math.floor(days / 7) * 5 + (days % 7);
 }

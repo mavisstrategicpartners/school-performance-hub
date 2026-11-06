@@ -1,4 +1,6 @@
-// Seeds ONE fictional school into the local DEVELOPMENT database: `pnpm db:seed`.
+// Seeds the fictional schools into the local DEVELOPMENT database: `pnpm db:seed`.
+// Umthombo High School (below, the main development school) and Riverside High School (the
+// presentation demo school, one account per role: prisma/riverside.ts).
 //
 // - Fictional only (prisma/seed-plan.ts). Never real learners or staff (POPIA).
 // - Creates what is missing and never deletes or updates anything: re-running changes nothing.
@@ -16,6 +18,8 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "better-auth/crypto";
 
 import { PrismaClient } from "../src/generated/prisma/client";
+
+import { RIVERSIDE_PASSWORD, RIVERSIDE_SCHOOL, seedRiverside } from "./riverside";
 
 import {
   CLASSES,
@@ -583,4 +587,11 @@ console.log("Created this run:", JSON.stringify(created));
 console.log("Totals in school:", JSON.stringify(result.totals));
 console.log("Platform created this run:", JSON.stringify(platform.made));
 console.log(`System admin: ${platform.systemAdmin} (isSystemAdmin=${platform.isSystemAdmin})`);
+
+// ── Riverside High School: the second, presentation demo school (prisma/riverside.ts) ──
+const riverside = await seedRiverside(prisma, {
+  passwordHash: await hashPassword(RIVERSIDE_PASSWORD),
+});
+console.log(`Demo school: ${RIVERSIDE_SCHOOL.name} (${riverside.schoolId})`);
+console.log("Created this run:", JSON.stringify(riverside.created));
 await prisma.$disconnect();
