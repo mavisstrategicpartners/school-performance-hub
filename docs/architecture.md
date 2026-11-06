@@ -280,6 +280,60 @@ resets are user-global auth events and are not written to a school's audit log.
   `pnpm db:seed` before a demo only adds the new days. It no longer expires with
   `DEMO_HISTORY_THROUGH`.
 
+## Parent portal (week 9)
+
+- **Schema** (migration `20261105090000_parent_portal`): `Notice` + `NoticeAcknowledgement`,
+  `ConsentRequest` + append-only `ConsentRecord`, `ConsultationSlot`, `Appointment`,
+  `Conversation` + append-only `Message`, and `School.officeHoursStart/End` (default 08:00–16:00).
+  Hand-written: one live appointment per slot (partial unique index), and CHECKs on slot times,
+  office hours, withdrawn notices, closed requests, closed conversations and
+  `Message.deliverAt >= sentAt`.
+- **Notices** (`src/server/db/notice.ts`): published by the Principal or Admin (G-05) to everyone,
+  staff, parents or learners; a grade narrows parents and learners only. Read and acknowledged "if
+  targeted" (`can()`: `notice.read`, which needs the actor's `gradeIds`). Never edited: withdraw and
+  publish again. Publishers see who has acknowledged and who hasn't. Audited as
+  `notice.publish|withdraw` and `noticeAcknowledgement.create`.
+- **Consent** (`src/server/db/consent.ts`): forms for the school or one grade, created by the
+  Principal or Admin (provisional, G-30). A linked parent gives, refuses or withdraws
+  per child. Append-only: the latest record from either guardian is the current answer. Answers
+  are taken until the form is closed; the due date is "reply by". Audited as
+  `consentRequest.publish|close` and `consent.granted|denied|withdrawn`.
+- **Office hours** (`src/server/services/officeHours.ts`): pure `isOpen`, `nextOpening` and
+  `deliverAt`, in the school's timezone, Monday to Friday, not tied to terms. Messages written
+  outside office hours are held until the next opening, never refused.
+- **Support mode** no longer reads parent-staff messages (private correspondence): removed from
+  `SUPPORT_READABLE` (G-29).
+- **Screens:** `/principal/notices`, `/principal/consent` and `/admin/notices`, `/admin/consent`
+  (publish, follow up; detail pages per item), `/teacher/notices`, `/parent/notices`,
+  `/learner/notices`, `/parent/consent`, `/teacher/appointments`, `/parent/appointments`,
+  `/teacher/messages` and `/parent/messages` (each with a conversation page), and a parent home
+  with their children and what's waiting.
+- **Appointments** (`src/server/db/appointment.ts`): a Teacher, HOD or Principal offers their own
+  future, non-overlapping slots. A linked parent books one with a teacher of their child, with a
+  reason category and a short note; the staff member confirms or declines; either side cancels. A
+  reschedule moves a live booking to another free slot of the same staff member in one transaction
+  (old one cancelled, new one linked by `rescheduledFromId`): the parent's move waits for
+  confirmation again, the staff member's is confirmed. The Principal reads all appointments but
+  doesn't act on others'. Audited as `consultationSlot.create|archive`,
+  `appointment.request|confirm|decline|cancel|reschedule`.
+- **Messaging** (`src/server/db/message.ts`): one conversation per parent, child and staff member;
+  only a staff member who teaches the child (routing), only the two people in it can read it (not
+  the other guardian, the Principal, the Admin or support mode, G-29). Plain text up to 1,000
+  characters, never edited. `deliverAt` comes from `officeHours.deliverAt()` on the server: a
+  message written outside office hours is held, seen only by its author ("held until …"), and
+  appears for the other side and is emailed once office hours open. The staff member marks a
+  conversation as dealt with; the parent writing again reopens it. Limits per parent per day: 3
+  new conversations, 10 messages. Audit rows hold ids, length and times, never the text.
+- **Email notifications** (`src/server/db/notify.ts`): one idempotent dispatcher over outbox
+  fields (`Notice.emailedAt`, `Appointment.notifiedStatus`, `Message.notifiedAt`). It claims each
+  item with a conditional update before sending, so nothing is emailed twice. Actions run it for
+  their school after the response (`after()`); `pnpm notify:dispatch` runs it for every school and
+  is what delivers held messages' emails once office hours open, so **schedule it every few
+  minutes on weekdays on the pilot host**. Emails say who and what and link to the app; they never
+  contain message text or booking notes. One system audit row per item (counts only).
+- **Seed:** three notices (marked as already emailed), one Grade 10 consent form, and meeting
+  slots on the next two weekdays for `teacher-1` and `hod-1`.
+
 ## System administration (G-21–G-27)
 
 > **MVP expansion note:** system_admin is a deliberate MVP expansion beyond the MVP Development
@@ -411,6 +465,28 @@ Development is fully local: no Git hosting, no Vercel, no Neon. Local Docker Pos
 - **Backups:** `pnpm db:backup` writes a `pg_dump` to `backups/` (git-ignored). Run it before each
   merge to `main`.
 - Moving to a cloud host for the pilot is a deliberate later step, not a running concern.
+
+## Deployment / Hosting
+
+Not deployed yet. The pilot host is planned on **AWS Cape Town (`af-south-1`)**. When it is set
+up, these are required, not optional:
+
+1. **Schedule `pnpm notify:dispatch` (week 9).** Run it every 5 minutes, at least Monday to
+   Friday; it is idempotent, so running it more often (or every day) is harmless. It sends the
+   emails for messages held outside office hours once they open; actions only send their own
+   school's emails at the time of the write. **Without the schedule, held messages are still
+   delivered in the app at 08:00, but nobody is emailed about them.** On AWS, use EventBridge
+   Scheduler (or a cron on the app host) running the script with the app's environment, e.g.
+   `*/5 * * * 1-5`. Watch its output: it prints how many notices, appointment changes and
+   messages it sent.
+2. **Run as a long-lived Node server** (`pnpm build` then `pnpm start`, or a container). Actions
+   use `after()` to email after the response; a platform that freezes the process straight after
+   responding would drop those emails until the next scheduled run.
+3. **Environment:** `DATABASE_URL` (managed Postgres in `af-south-1`), `BETTER_AUTH_SECRET`,
+   `BETTER_AUTH_URL` (the public https URL; email links are built from it), `RESEND_API_KEY` and
+   `EMAIL_FROM` (G-12; the sending domain is an open MSP question), `NODE_ENV=production`.
+4. **Migrations:** `pnpm db:deploy` on each release. Never `pnpm db:seed`: it refuses production.
+5. **Backups:** the managed database's automated backups replace `pnpm db:backup`.
 
 ## Theme and brand (v0.4.1)
 

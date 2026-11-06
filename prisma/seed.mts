@@ -19,7 +19,11 @@ import { PrismaClient } from "../src/generated/prisma/client";
 
 import {
   CLASSES,
+  DEMO_CONSENT_REQUEST,
+  DEMO_NOTICES,
   DEMO_PACING_NOTES,
+  DEMO_SLOT_STAFF,
+  DEMO_SLOT_TIMES,
   DEMO_TERM,
   DEPARTMENTS,
   GRADES,
@@ -34,6 +38,7 @@ import {
   buildCurriculumPlan,
   buildEarlyWarningPlan,
   buildSeedPlan,
+  demoSlotDates,
 } from "./seed-plan";
 
 // Dev-only password for every seeded account (documented in README). Fictional accounts only.
@@ -431,6 +436,67 @@ const result = await prisma.$transaction(
       created.Referral = 1;
       created.ReferralEntry = r.entries.length;
     }
+
+    // ── Parent portal (week 9): demo notices and one consent form, from the Principal. Only into a
+    // school with none of each (no natural key). ──
+    const principalId = staffKeyToMembership.get("principal")!;
+    const now = new Date();
+    created.Notice = (await tx.notice.count({ where: { schoolId } }))
+      ? 0
+      : (
+          await tx.notice.createMany({
+            data: DEMO_NOTICES.map((n) => ({
+              schoolId,
+              title: n.title,
+              body: n.body,
+              audience: n.audience,
+              gradeId: n.grade ? gradeId.get(n.grade)! : null,
+              requiresAck: n.requiresAck,
+              publishedAt: now,
+              emailedAt: now, // demo data: never emailed by the dispatcher
+
+              createdByMembershipId: principalId,
+            })),
+          })
+        ).count;
+    created.ConsentRequest = 0;
+    if (!(await tx.consentRequest.count({ where: { schoolId } }))) {
+      await tx.consentRequest.create({
+        data: {
+          schoolId,
+          title: DEMO_CONSENT_REQUEST.title,
+          body: DEMO_CONSENT_REQUEST.body,
+          gradeId: gradeId.get(DEMO_CONSENT_REQUEST.grade)!,
+          publishedAt: now,
+          createdByMembershipId: principalId,
+        },
+      });
+      created.ConsentRequest = 1;
+    }
+
+    // Meeting slots on the next two weekdays, only when the school has no upcoming slots.
+    const slotDates = demoSlotDates(now);
+    created.ConsultationSlot = (await tx.consultationSlot.count({
+      where: { schoolId, archivedAt: null, date: { gte: new Date(slotDates[0]) } },
+    }))
+      ? 0
+      : (
+          await tx.consultationSlot.createMany({
+            data: DEMO_SLOT_STAFF.flatMap((key) =>
+              slotDates.flatMap((date) =>
+                DEMO_SLOT_TIMES.map(([startTime, endTime]) => ({
+                  schoolId,
+                  staffMembershipId: staffKeyToMembership.get(key)!,
+                  date: new Date(date),
+                  startTime,
+                  endTime,
+                  location: "Staffroom",
+                })),
+              ),
+            ),
+            skipDuplicates: true,
+          })
+        ).count;
 
     // ── Audit: one system row per record type actually created this run ──
     const auditRows = Object.entries(created)

@@ -17,6 +17,7 @@ const base = {
   linkedLearnerIds: [],
   linkedClassIds: [],
   linkedStaffMembershipIds: [],
+  gradeIds: [],
 };
 
 const actors: Record<Role, Actor> = {
@@ -27,6 +28,7 @@ const actors: Record<Role, Actor> = {
     membershipId: "m-learner",
     classIds: ["c1"],
     ownLearnerId: "l1",
+    gradeIds: ["g1"],
   },
   parent: {
     ...base,
@@ -36,6 +38,7 @@ const actors: Record<Role, Actor> = {
     linkedLearnerIds: ["l1"],
     linkedClassIds: ["c1"],
     linkedStaffMembershipIds: ["m-teacher"],
+    gradeIds: ["g1"],
   },
   teacher: {
     ...base,
@@ -199,7 +202,14 @@ const r = {
     bookedByUserId: "u-parent",
   },
   apptL2: { schoolId: S, type: "appointment", learnerId: "l2", staffMembershipId: "m-teacher" },
-  notice: { schoolId: S, type: "notice" },
+  notice: { schoolId: S, type: "notice", audience: "school", gradeId: null },
+  noticeStaff: { schoolId: S, type: "notice", audience: "staff", gradeId: null },
+  noticeParentsG1: { schoolId: S, type: "notice", audience: "parents", gradeId: "g1" },
+  noticeParentsG2: { schoolId: S, type: "notice", audience: "parents", gradeId: "g2" },
+  noticeLearners: { schoolId: S, type: "notice", audience: "learners", gradeId: null },
+  noticeSchoolG2: { schoolId: S, type: "notice", audience: "school", gradeId: "g2" },
+  consentRequestAll: { schoolId: S, type: "consentRequest", gradeId: null },
+  consentRequestG2: { schoolId: S, type: "consentRequest", gradeId: "g2" },
   consentL1: { schoolId: S, type: "consent", learnerId: "l1" },
   consentL2: { schoolId: S, type: "consent", learnerId: "l2" },
   messageL1Teacher: {
@@ -290,6 +300,18 @@ const cases: Case[] = [
   ["parent", "create", "consentL1", true], ["parent", "create", "consentL2", false], ["admin", "read", "consentL1", true],
   ["teacher", "read", "consentL1", false], ["parent", "create", "messageL1Teacher", true], ["parent", "create", "messageL2", false],
   ["teacher", "read", "messageL1Teacher", true], ["teacher", "read", "messageL2", false], ["learner", "create", "messageL1Teacher", false],
+  // ── Week 9: notices "if targeted", consent requests, closing a conversation ──
+  ["teacher", "read", "noticeStaff", true], ["admin", "read", "noticeStaff", true], ["parent", "read", "noticeStaff", false],
+  ["learner", "read", "noticeStaff", false], ["parent", "read", "noticeParentsG1", true], ["parent", "read", "noticeParentsG2", false],
+  ["learner", "read", "noticeParentsG1", false], ["teacher", "read", "noticeParentsG1", false], ["learner", "read", "noticeLearners", true],
+  ["parent", "read", "noticeLearners", false], ["parent", "read", "noticeSchoolG2", false], ["teacher", "read", "noticeSchoolG2", true],
+  ["principal", "update", "noticeParentsG2", true], ["admin", "update", "noticeParentsG2", true], ["hod", "update", "notice", false],
+  ["principal", "create", "consentRequestAll", true], ["admin", "create", "consentRequestAll", true], ["teacher", "create", "consentRequestAll", false],
+  ["parent", "create", "consentRequestAll", false], ["parent", "read", "consentRequestAll", true], ["parent", "read", "consentRequestG2", false],
+  ["principal", "read", "consentRequestG2", true], ["teacher", "read", "consentRequestAll", false], ["learner", "read", "consentRequestAll", false],
+  ["parent", "update", "consentL1", true], ["principal", "read", "consentL1", true], ["principal", "create", "consentL1", false],
+  ["teacher", "update", "messageL1Teacher", true], ["parent", "update", "messageL1Teacher", false], ["principal", "read", "messageL1Teacher", false],
+  ["admin", "read", "messageL1Teacher", false], ["admin", "create", "apptL1Teacher", false], ["principal", "read", "apptL1Teacher", true],
   // ── Leadership dashboard & exports ──
   ["principal", "read", "dashboardSchool", true], ["principal", "export", "dashboardSchool", true], ["hod", "read", "dashboardD1", true],
   ["hod", "export", "dashboardD1", true], ["hod", "export", "dashboardD2", false], ["hod", "read", "dashboardSchool", false],

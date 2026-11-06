@@ -337,3 +337,118 @@ export const pacingNoteInput = z
     message: "Write a note first",
     path: ["body"],
   });
+
+// ─── Parent portal (week 9) ────────────────────────────────
+
+export const NOTICE_AUDIENCES = ["school", "staff", "parents", "learners"] as const;
+export const NOTICE_AUDIENCE_LABELS: Record<(typeof NOTICE_AUDIENCES)[number], string> = {
+  school: "Everyone",
+  staff: "Staff",
+  parents: "Parents",
+  learners: "Learners",
+};
+// Published straight away. A grade narrows parents and learners only, so not a staff notice.
+export const noticeInput = z
+  .object({
+    title: z.string().trim().min(3, "Give the notice a title").max(120),
+    body: z.string().trim().min(5, "Write the notice").max(4000),
+    audience: z.enum(NOTICE_AUDIENCES, { error: "Choose who it is for" }),
+    gradeId: optionalId,
+    requiresAck: z.boolean().default(false),
+  })
+  .refine((n) => !(n.audience === "staff" && n.gradeId), {
+    message: "A grade applies to parents and learners, not staff notices",
+    path: ["gradeId"],
+  });
+
+export const consentRequestInput = z.object({
+  title: z.string().trim().min(3, "Give the form a title").max(120),
+  body: z.string().trim().min(5, "Say what parents are consenting to").max(4000),
+  gradeId: optionalId,
+  dueDate: z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .optional()
+    .pipe(isoDate.nullable().optional()),
+});
+
+export const CONSENT_DECISIONS = ["granted", "denied", "withdrawn"] as const;
+export const CONSENT_DECISION_LABELS: Record<(typeof CONSENT_DECISIONS)[number], string> = {
+  granted: "Consent given",
+  denied: "Consent refused",
+  withdrawn: "Consent withdrawn",
+};
+export const consentInput = z.object({
+  requestId: id,
+  learnerId: id,
+  decision: z.enum(CONSENT_DECISIONS, { error: "Choose yes or no" }),
+  note: optionalText(500),
+});
+
+// A time a staff member offers for parent meetings, today or later (checked in the data layer,
+// which knows the school's date and time).
+export const consultationSlotInput = z
+  .object({
+    date: isoDate,
+    startTime: clock,
+    endTime: clock,
+    location: optionalText(60),
+  })
+  .refine((s) => s.startTime < s.endTime, {
+    message: "The slot must end after it starts",
+    path: ["endTime"],
+  });
+
+export const APPOINTMENT_REASONS = [
+  "academic",
+  "attendance",
+  "behaviour",
+  "wellbeing",
+  "other",
+] as const;
+export const APPOINTMENT_REASON_LABELS: Record<(typeof APPOINTMENT_REASONS)[number], string> = {
+  academic: "Schoolwork and progress",
+  attendance: "Attendance",
+  behaviour: "Behaviour",
+  wellbeing: "Wellbeing",
+  other: "Something else",
+};
+export const APPOINTMENT_STATUS_LABELS = {
+  requested: "Waiting for the teacher",
+  confirmed: "Confirmed",
+  declined: "Declined",
+  cancelled: "Cancelled",
+} as const;
+
+export const appointmentInput = z.object({
+  slotId: id,
+  learnerId: id,
+  reason: z.enum(APPOINTMENT_REASONS, { error: "Choose what the meeting is about" }),
+  note: optionalText(300),
+});
+
+export const appointmentDecisionInput = z.object({
+  appointmentId: id,
+  decision: z.enum(["confirmed", "declined"]),
+});
+
+export const rescheduleInput = z.object({ appointmentId: id, slotId: id });
+
+// Bounded messaging: plain text, at most MESSAGE_MAX_LENGTH characters, no attachments.
+export const MESSAGE_MAX_LENGTH = 1000;
+const messageBody = z
+  .string()
+  .trim()
+  .min(1, "Write your message first")
+  .max(MESSAGE_MAX_LENGTH, `Keep it to ${MESSAGE_MAX_LENGTH} characters`);
+
+// A parent starts (or continues) a conversation with one of their child's teachers.
+export const newMessageInput = z.object({
+  learnerId: id,
+  staffMembershipId: id,
+  body: messageBody,
+});
+
+export const replyInput = z.object({ conversationId: id, body: messageBody });

@@ -637,6 +637,60 @@ function demoReferral(days: string[]) {
   };
 }
 
+// ── Parent portal (week 9) ──
+// Demo notices and one consent form, published by the Principal. Written only into a school with
+// none of each (they have no natural key); published at the time the seed runs.
+export const DEMO_NOTICES = [
+  {
+    title: "Sports day on Friday",
+    body: "Sports day is this Friday from 08:00. Learners wear their house colours and bring water and a hat. School ends at 13:00.",
+    audience: "school",
+    grade: null,
+    requiresAck: true,
+  },
+  {
+    title: "Grade 10 subject choices",
+    body: "Grade 10 parents: the subject-choice evening is next Wednesday at 18:00 in the hall. Please bring your child's latest report.",
+    audience: "parents",
+    grade: "Grade 10",
+    requiresAck: false,
+  },
+  {
+    title: "Staff briefing moved",
+    body: "Monday's staff briefing moves to 07:15 in the staffroom.",
+    audience: "staff",
+    grade: null,
+    requiresAck: false,
+  },
+] as const;
+
+// Meeting times on the next two weekdays after the seed runs (school time), for teacher-1 (English,
+// Grades 10–12) and hod-1 (Mathematics, Grades 7–9), so parents in both phases can book in a demo.
+// Written only when the school has no upcoming slots.
+export const DEMO_SLOT_STAFF = ["teacher-1", "hod-1"] as const;
+export const DEMO_SLOT_TIMES = [
+  ["14:00", "14:15"],
+  ["14:15", "14:30"],
+  ["14:30", "14:45"],
+] as const;
+
+export function demoSlotDates(now = new Date()) {
+  const dates: string[] = [];
+  let d = localDate(SEED_TIMEZONE, now);
+  while (dates.length < 2) {
+    d = addDays(d, 1);
+    const wd = utc(d).getUTCDay();
+    if (wd >= 1 && wd <= 5) dates.push(d);
+  }
+  return dates;
+}
+
+export const DEMO_CONSENT_REQUEST = {
+  title: "Grade 10 museum excursion",
+  body: "Grade 10 will visit the Origins Centre next month. The bus leaves at 08:00 and returns by 14:00. There is no cost. Please say whether your child may attend.",
+  grade: "Grade 10",
+};
+
 // ── Platform (dev only) ──
 // The dev seed's system administrator (G-23): created directly by the seed, never through
 // `pnpm system:add-admin` (that script is the only route on a real database).
