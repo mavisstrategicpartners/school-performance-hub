@@ -24,7 +24,8 @@
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.mts",
     "bootstrap:school": "node --conditions=react-server --import tsx scripts/bootstrap-school.mts",
-    "system:add-admin": "node --conditions=react-server --import tsx scripts/system-add-admin.mts"
+    "system:add-admin": "node --conditions=react-server --import tsx scripts/system-add-admin.mts",
+    "notify:dispatch": "node --conditions=react-server --import tsx scripts/notify-dispatch.mts"
   },
   "engines": {
     "node": ">=24"

@@ -386,3 +386,69 @@ export const consentInput = z.object({
   decision: z.enum(CONSENT_DECISIONS, { error: "Choose yes or no" }),
   note: optionalText(500),
 });
+
+// A time a staff member offers for parent meetings, today or later (checked in the data layer,
+// which knows the school's date and time).
+export const consultationSlotInput = z
+  .object({
+    date: isoDate,
+    startTime: clock,
+    endTime: clock,
+    location: optionalText(60),
+  })
+  .refine((s) => s.startTime < s.endTime, {
+    message: "The slot must end after it starts",
+    path: ["endTime"],
+  });
+
+export const APPOINTMENT_REASONS = [
+  "academic",
+  "attendance",
+  "behaviour",
+  "wellbeing",
+  "other",
+] as const;
+export const APPOINTMENT_REASON_LABELS: Record<(typeof APPOINTMENT_REASONS)[number], string> = {
+  academic: "Schoolwork and progress",
+  attendance: "Attendance",
+  behaviour: "Behaviour",
+  wellbeing: "Wellbeing",
+  other: "Something else",
+};
+export const APPOINTMENT_STATUS_LABELS = {
+  requested: "Waiting for the teacher",
+  confirmed: "Confirmed",
+  declined: "Declined",
+  cancelled: "Cancelled",
+} as const;
+
+export const appointmentInput = z.object({
+  slotId: id,
+  learnerId: id,
+  reason: z.enum(APPOINTMENT_REASONS, { error: "Choose what the meeting is about" }),
+  note: optionalText(300),
+});
+
+export const appointmentDecisionInput = z.object({
+  appointmentId: id,
+  decision: z.enum(["confirmed", "declined"]),
+});
+
+export const rescheduleInput = z.object({ appointmentId: id, slotId: id });
+
+// Bounded messaging: plain text, at most MESSAGE_MAX_LENGTH characters, no attachments.
+export const MESSAGE_MAX_LENGTH = 1000;
+const messageBody = z
+  .string()
+  .trim()
+  .min(1, "Write your message first")
+  .max(MESSAGE_MAX_LENGTH, `Keep it to ${MESSAGE_MAX_LENGTH} characters`);
+
+// A parent starts (or continues) a conversation with one of their child's teachers.
+export const newMessageInput = z.object({
+  learnerId: id,
+  staffMembershipId: id,
+  body: messageBody,
+});
+
+export const replyInput = z.object({ conversationId: id, body: messageBody });

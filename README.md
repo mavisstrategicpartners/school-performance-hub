@@ -139,6 +139,7 @@ token's hex source and WCAG ratio in a comment. Components use the Tailwind name
 | `pnpm test:e2e`                | Playwright end-to-end tests (production build, phone viewport; needs `db:up`)  |
 | `pnpm bootstrap:school`        | Create a fictional school and its first School Admin                           |
 | `pnpm system:add-admin`        | Create the **first** system administrator (refuses if one exists)              |
+| `pnpm notify:dispatch`         | Send due emails (notices, meetings, messages held until office hours)          |
 | `pnpm format` / `format:check` | Prettier                                                                       |
 | `pnpm db:up` / `db:down`       | Start / stop local Postgres and Mailpit                                        |
 | `pnpm db:migrate`              | Create and apply a new migration (dev)                                         |
@@ -147,6 +148,17 @@ token's hex source and WCAG ratio in a comment. Components use the Tailwind name
 | `pnpm db:backup`               | `pg_dump` to `backups/` (run before every merge to `main`)                     |
 | `pnpm db:seed`                 | Add the fictional seed school to the dev database (idempotent)                 |
 | `pnpm db:studio`               | Browse the database                                                            |
+
+## Deployment / Hosting
+
+Not deployed yet; the pilot host is planned on AWS Cape Town (`af-south-1`). Full checklist in
+[docs/architecture.md](docs/architecture.md#deployment--hosting). The one thing not to forget:
+
+> **Schedule `pnpm notify:dispatch` every 5 minutes (at least Monday to Friday).** It emails
+> parents and staff about messages held outside office hours once office hours open. Without it,
+> held messages still appear in the app at 08:00, but nobody is emailed. It is safe to run as
+> often as you like (each item is emailed once). On AWS: EventBridge Scheduler or a cron on the app
+> host, e.g. `*/5 * * * 1-5`.
 
 ## Workflow
 

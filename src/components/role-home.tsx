@@ -15,6 +15,8 @@ export function navFor(role: Role) {
       home,
       { href: "/parent/notices", label: "Notices" },
       { href: "/parent/consent", label: "Consent forms" },
+      { href: "/parent/appointments", label: "Meetings" },
+      { href: "/parent/messages", label: "Messages" },
     ];
   }
   if (role === "learner") return [home, { href: "/learner/notices", label: "Notices" }];
@@ -29,6 +31,8 @@ export function navFor(role: Role) {
     { href: "/teacher/learners", label: "Learners" },
     { href: "/teacher/referrals", label: "Referrals" },
     { href: "/teacher/notices", label: "Notices" },
+    { href: "/teacher/appointments", label: "Parent meetings" },
+    { href: "/teacher/messages", label: "Messages" },
     ...(role === "hod"
       ? [
           { href: "/hod/pacing", label: "Department pacing" },

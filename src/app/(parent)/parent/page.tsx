@@ -4,7 +4,9 @@ import { Suspense } from "react";
 import { navFor } from "@/components/role-home";
 import { RoleShell } from "@/components/role-shell";
 import { requireRole } from "@/server/auth/guards";
+import { listMyAppointments } from "@/server/db/appointment";
 import { listMyConsentRequests } from "@/server/db/consent";
+import { listMyConversations } from "@/server/db/message";
 import { listMyChildren } from "@/server/db/guardianLink";
 import { listMyNotices } from "@/server/db/notice";
 import { getActiveSchool } from "@/server/db/school";
@@ -21,17 +23,20 @@ function Tile({ href, title, line }: { href: string; title: string; line: string
 }
 
 // A parent's home: their linked children (and only those), and what is waiting for them.
-// Appointments and messages arrive next in week 9.
 async function Home() {
   const session = await requireRole(["parent"], "/parent");
-  const [school, children, notices, forms] = await Promise.all([
+  const [school, children, notices, forms, meetings, conversations] = await Promise.all([
     getActiveSchool(session),
     listMyChildren(session),
     listMyNotices(session),
     listMyConsentRequests(session),
+    listMyAppointments(session),
+    listMyConversations(session),
   ]);
   const toAck = notices.filter((n) => n.requiresAck && !n.acknowledgedAt).length;
   const toAnswer = forms.filter((f) => f.open && f.children.some((c) => !c.current)).length;
+  const upcoming = meetings.filter((m) => m.status === "requested" || m.status === "confirmed");
+  const replies = conversations.filter((c) => c.awaitingYou && c.status === "open").length;
   return (
     <>
       <div className="flex flex-col gap-1">
@@ -73,6 +78,20 @@ async function Home() {
           href="/parent/consent"
           title="Consent forms"
           line={toAnswer ? `${toAnswer} waiting for your answer` : "Nothing waiting"}
+        />
+        <Tile
+          href="/parent/appointments"
+          title="Meetings with teachers"
+          line={
+            upcoming.length ? `${upcoming.length} upcoming` : "Book a time a teacher has offered"
+          }
+        />
+        <Tile
+          href="/parent/messages"
+          title="Messages"
+          line={
+            replies ? `${replies} new ${replies === 1 ? "reply" : "replies"}` : "Write to a teacher"
+          }
         />
       </div>
     </>

@@ -664,6 +664,27 @@ export const DEMO_NOTICES = [
   },
 ] as const;
 
+// Meeting times on the next two weekdays after the seed runs (school time), for teacher-1 (English,
+// Grades 10–12) and hod-1 (Mathematics, Grades 7–9), so parents in both phases can book in a demo.
+// Written only when the school has no upcoming slots.
+export const DEMO_SLOT_STAFF = ["teacher-1", "hod-1"] as const;
+export const DEMO_SLOT_TIMES = [
+  ["14:00", "14:15"],
+  ["14:15", "14:30"],
+  ["14:30", "14:45"],
+] as const;
+
+export function demoSlotDates(now = new Date()) {
+  const dates: string[] = [];
+  let d = localDate(SEED_TIMEZONE, now);
+  while (dates.length < 2) {
+    d = addDays(d, 1);
+    const wd = utc(d).getUTCDay();
+    if (wd >= 1 && wd <= 5) dates.push(d);
+  }
+  return dates;
+}
+
 export const DEMO_CONSENT_REQUEST = {
   title: "Grade 10 museum excursion",
   body: "Grade 10 will visit the Origins Centre next month. The bus leaves at 08:00 and returns by 14:00. There is no cost. Please say whether your child may attend.",

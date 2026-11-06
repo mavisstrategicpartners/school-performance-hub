@@ -22,6 +22,8 @@ import {
   DEMO_CONSENT_REQUEST,
   DEMO_NOTICES,
   DEMO_PACING_NOTES,
+  DEMO_SLOT_STAFF,
+  DEMO_SLOT_TIMES,
   DEMO_TERM,
   DEPARTMENTS,
   GRADES,
@@ -36,6 +38,7 @@ import {
   buildCurriculumPlan,
   buildEarlyWarningPlan,
   buildSeedPlan,
+  demoSlotDates,
 } from "./seed-plan";
 
 // Dev-only password for every seeded account (documented in README). Fictional accounts only.
@@ -450,6 +453,8 @@ const result = await prisma.$transaction(
               gradeId: n.grade ? gradeId.get(n.grade)! : null,
               requiresAck: n.requiresAck,
               publishedAt: now,
+              emailedAt: now, // demo data: never emailed by the dispatcher
+
               createdByMembershipId: principalId,
             })),
           })
@@ -468,6 +473,30 @@ const result = await prisma.$transaction(
       });
       created.ConsentRequest = 1;
     }
+
+    // Meeting slots on the next two weekdays, only when the school has no upcoming slots.
+    const slotDates = demoSlotDates(now);
+    created.ConsultationSlot = (await tx.consultationSlot.count({
+      where: { schoolId, archivedAt: null, date: { gte: new Date(slotDates[0]) } },
+    }))
+      ? 0
+      : (
+          await tx.consultationSlot.createMany({
+            data: DEMO_SLOT_STAFF.flatMap((key) =>
+              slotDates.flatMap((date) =>
+                DEMO_SLOT_TIMES.map(([startTime, endTime]) => ({
+                  schoolId,
+                  staffMembershipId: staffKeyToMembership.get(key)!,
+                  date: new Date(date),
+                  startTime,
+                  endTime,
+                  location: "Staffroom",
+                })),
+              ),
+            ),
+            skipDuplicates: true,
+          })
+        ).count;
 
     // ── Audit: one system row per record type actually created this run ──
     const auditRows = Object.entries(created)

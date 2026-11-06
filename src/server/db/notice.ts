@@ -179,14 +179,18 @@ export async function withdrawNotice(session: SessionContext, noticeId: string, 
 
 // The members a notice is aimed at (active memberships): every staff member for "school" and
 // "staff"; parents linked to, and learners in, the grade (or the whole school) for the rest.
-async function audienceMembers(schoolId: string, audience: NoticeAudience, gradeId: string | null) {
+export async function audienceMembers(
+  schoolId: string,
+  audience: NoticeAudience,
+  gradeId: string | null,
+) {
   const inGrade = gradeId ? { class: { gradeId } } : {};
   const queries = [];
   if (audience === "school" || audience === "staff") {
     queries.push(
       prisma.membership.findMany({
         where: { schoolId, status: "active", role: { in: [...STAFF_ROLES] } },
-        select: { id: true, user: { select: { name: true } } },
+        select: { id: true, user: { select: { name: true, email: true } } },
       }),
     );
   }
@@ -199,7 +203,7 @@ async function audienceMembers(schoolId: string, audience: NoticeAudience, grade
           role: "parent",
           guardianOf: { some: { learner: { archivedAt: null, ...inGrade } } },
         },
-        select: { id: true, user: { select: { name: true } } },
+        select: { id: true, user: { select: { name: true, email: true } } },
       }),
     );
   }
@@ -212,7 +216,7 @@ async function audienceMembers(schoolId: string, audience: NoticeAudience, grade
           role: "learner",
           learnerProfile: { archivedAt: null, ...inGrade },
         },
-        select: { id: true, user: { select: { name: true } } },
+        select: { id: true, user: { select: { name: true, email: true } } },
       }),
     );
   }
