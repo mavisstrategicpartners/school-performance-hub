@@ -46,6 +46,25 @@ account uses the dev-only password **`Seed-Umthombo-2027!`**:
 The seed also adds three example integrations register rows (SA-SAMS, d6 Connect, Snapplify).
 Nothing connects to them.
 
+### Demo school for presentations: Riverside High School
+
+`pnpm db:seed` also adds **Riverside High School** (public), a separate, small school with one
+account per role and every module populated (`prisma/riverside.ts`). Every Riverside account uses
+the password **`Password123!`**:
+
+| Role         | Sign in with                                      |
+| ------------ | ------------------------------------------------- |
+| School Admin | `admin@riverside.test` (Ayesha Patel)             |
+| Principal    | `principal@riverside.test` (David Nkosi)          |
+| HOD          | `hod@riverside.test` (Grace Mahlangu)             |
+| Teacher      | `teacher@riverside.test` (Themba Zulu, class 10A) |
+| Parent       | `parent@riverside.test` (Nomsa Ndlovu)            |
+| Learner      | username `learner.riverside` (Sipho Ndlovu, 10A)  |
+
+The parent is linked to Sipho. Registers, missed work and meeting slots are dated from the day the
+seed runs, so **re-run `pnpm db:seed` on the morning of a demo**. Lessons appear on school days in
+2026 Term 4 (13 Oct – 9 Dec 2026) and 2027 Term 1 (13 Jan – 26 Mar 2027).
+
 ## System administrators
 
 A system administrator creates and supports schools (G-21). It's a flag on the user
