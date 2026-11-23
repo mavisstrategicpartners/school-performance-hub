@@ -18,8 +18,8 @@ const HEADING: Record<keyof typeof HOME, string> = {
   learner: "Today's lessons",
   parent: "Parent home",
   teacher: "Today's lessons",
-  hod: "HOD home",
-  principal: "Principal home",
+  hod: "Exceptions", // the leadership dashboard (week 10)
+  principal: "Exceptions",
   admin: ADMIN.school, // the admin overview is titled with the school name
 };
 

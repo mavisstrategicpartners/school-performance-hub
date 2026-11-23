@@ -126,6 +126,15 @@ enum ReferralStatus {
   closed
 }
 
+// What a referral was started from (week 10). Always a person's choice: the system never creates a
+// referral on its own (no automatic discipline or intervention).
+enum ReferralSource {
+  manual
+  risk
+  verification
+  pacing
+}
+
 // What happened on a referral: an action taken, an evidence note, or a contact with a parent.
 enum ReferralEntryKind {
   action
@@ -955,6 +964,12 @@ model Referral {
   closedByMembershipId  String?
   closedAt              DateTime?
   createdByMembershipId String
+  // Where it was started from, for tracing detection to action: the learner risk list, a verified
+  // missed-lesson report (sourceRef: the case id) or red pacing (sourceRef: the class-subject id).
+  // No FK; checked in src/server/db/referral.ts. sourceLabel is a snapshot for staff, never parents.
+  source                ReferralSource @default(manual)
+  sourceRef             String?
+  sourceLabel           String?
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
 

@@ -51,6 +51,9 @@ async function Detail({ params }: { params: Params }) {
           {formatDate(isoDate(r.createdAt))}
         </p>
       </div>
+      {r.sourceLabel && (
+        <p className="text-sm text-muted-foreground">Started from: {r.sourceLabel}</p>
+      )}
       <p className="rounded-md bg-muted p-3 text-sm">{r.reason}</p>
 
       <section className="flex flex-col gap-3" aria-labelledby="rd-log">

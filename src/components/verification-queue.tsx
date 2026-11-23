@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { formatDate } from "@/lib/dates";
@@ -145,6 +146,15 @@ function Case({ c }: { c: QueueCase }) {
       )}
       {c.canDecide && (
         <DecideCase caseId={c.id} lessonDate={c.date} needsRecoveryDate={c.needsRecoveryDate} />
+      )}
+      {/* Follow-up for learners who missed the lesson: a person chooses; never automatic. */}
+      {c.status === "upheld" && (
+        <Link
+          href={`/teacher/referrals/new?source=verification&ref=${c.id}`}
+          className="self-start text-sm text-link underline-offset-4 hover:underline"
+        >
+          Start a referral for a learner in {c.className}
+        </Link>
       )}
     </li>
   );
