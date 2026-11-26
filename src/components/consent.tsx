@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { formatDate, isoDate } from "@/lib/dates";
+import { formatDate, formatInstant } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { CONSENT_DECISION_LABELS } from "@/lib/validation";
 import type { SessionContext } from "@/server/auth/types";
@@ -25,7 +25,7 @@ const forbidden = (error: unknown) => {
   throw error;
 };
 
-const when = (d: Date) => formatDate(isoDate(d));
+const when = (d: Date) => formatInstant(d);
 
 // Given in green, refused or withdrawn in red, no answer in amber; always with words.
 export function DecisionTag({ decision }: { decision: Decision | null }) {

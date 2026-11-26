@@ -4,6 +4,7 @@ import { requireSystemAdmin } from "@/server/auth/guards";
 import { listPlatformAudit } from "@/server/db/platformAudit";
 
 import { Empty, Loading, PageTitle, SystemFrame } from "../parts";
+import { formatAuditTime } from "@/lib/dates";
 
 export const metadata = { title: "Platform audit · System administration" };
 
@@ -36,7 +37,7 @@ async function Rows() {
                   dateTime={row.createdAt.toISOString()}
                   className="shrink-0 font-mono text-xs text-muted-foreground"
                 >
-                  {row.createdAt.toISOString().replace("T", " ").slice(0, 19)}
+                  {formatAuditTime(row.createdAt, { seconds: true })}
                 </time>
                 <span className="font-mono">{row.action}</span>
                 <span className="text-muted-foreground">

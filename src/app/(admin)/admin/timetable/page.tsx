@@ -17,6 +17,7 @@ import { getTimetableForClass } from "@/server/db/timetableSlot";
 
 import { createPeriodAction, createSlotAction, createTermAction } from "../actions";
 import { Empty, Loading, PageTitle, Section } from "../section";
+import { instantDate, isoDate } from "@/lib/dates";
 
 export const metadata = { title: "Timetable · School setup" };
 
@@ -97,7 +98,7 @@ async function Timetable({ searchParams }: { searchParams: Search }) {
     (m) => m.status === "active" && ["teacher", "hod", "principal"].includes(m.role),
   );
   const teachingPeriods = periods.filter((p) => p.isTeaching);
-  const year = new Date().getFullYear() + 1;
+  const year = Number(instantDate(new Date()).slice(0, 4)) + 1;
   const ready =
     terms.length && teachingPeriods.length && classes.length && subjects.length && teachers.length;
 
@@ -135,8 +136,7 @@ async function Timetable({ searchParams }: { searchParams: Search }) {
           <ul aria-label="Terms" className="flex flex-col gap-1 text-sm">
             {terms.map((t) => (
               <li key={t.id}>
-                {t.academicYear} {t.name}: {t.startDate.toISOString().slice(0, 10)} to{" "}
-                {t.endDate.toISOString().slice(0, 10)}
+                {t.academicYear} {t.name}: {isoDate(t.startDate)} to {isoDate(t.endDate)}
               </li>
             ))}
           </ul>

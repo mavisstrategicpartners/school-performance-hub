@@ -20,7 +20,7 @@ test("a parent sees their child's referral outcome, never staff notes or other l
   const referralId = `e2e_ref_${tag}`;
   await query(
     `INSERT INTO "Referral" (id, "schoolId", "learnerId", reason, "ownerMembershipId", "dueDate", status, outcome, "closedByMembershipId", "closedAt", "createdByMembershipId", "updatedAt")
-     VALUES ($1, $2, $3, $4, $5, CURRENT_DATE + 7, 'closed', $6, $5, now(), $5, now())`,
+     VALUES ($1, $2, $3, $4, $5, '2030-01-31', 'closed', $6, $5, now(), $5, now())`,
     [
       referralId,
       sipho.schoolId,

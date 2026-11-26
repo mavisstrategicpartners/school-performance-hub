@@ -4,6 +4,7 @@ import { requireSchoolAdmin } from "@/server/auth/guards";
 import { listAuditLog } from "@/server/db/auditLog";
 
 import { Empty, Loading, PageTitle } from "../section";
+import { formatAuditTime } from "@/lib/dates";
 
 export const metadata = { title: "Audit log · School setup" };
 
@@ -23,7 +24,7 @@ async function AuditRows() {
             dateTime={row.createdAt.toISOString()}
             className="shrink-0 font-mono text-xs text-muted-foreground"
           >
-            {row.createdAt.toISOString().replace("T", " ").slice(0, 19)}
+            {formatAuditTime(row.createdAt, { seconds: true })}
           </time>
           <span className="font-mono">{row.action}</span>
           <span className="text-muted-foreground">

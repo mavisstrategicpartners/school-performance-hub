@@ -17,6 +17,7 @@ import {
   setStatusAction,
 } from "../actions";
 import { Empty, Loading, PageTitle, Section } from "../section";
+import { instantDate } from "@/lib/dates";
 
 export const metadata = { title: "People · School setup" };
 
@@ -65,7 +66,7 @@ async function People() {
                 <div className="text-sm">
                   <div className="font-medium">{inv.email}</div>
                   <div className="text-muted-foreground">
-                    {roleBadge(inv.role)} · expires {inv.expiresAt.toISOString().slice(0, 10)}
+                    {roleBadge(inv.role)} · expires {instantDate(inv.expiresAt)}
                   </div>
                 </div>
                 <ActionForm

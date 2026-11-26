@@ -1,4 +1,4 @@
-import { formatDate, isoDate } from "@/lib/dates";
+import { formatInstant } from "@/lib/dates";
 import { ROLE_LABELS } from "@/lib/roles";
 import type { PacingNoteView } from "@/server/db/pacing";
 
@@ -20,7 +20,7 @@ export function PacingNotes({ notes }: { notes: PacingNoteView[] }) {
           <span className="text-xs text-muted-foreground">
             <strong className="font-medium text-foreground">{n.author.user.name}</strong> (
             {ROLE_LABELS[n.author.role]}) {VERB[n.kind]} · week {n.week},{" "}
-            {formatDate(isoDate(n.createdAt))}
+            {formatInstant(n.createdAt)}
           </span>
           {n.body ? <p className="whitespace-pre-line">{n.body}</p> : null}
         </li>

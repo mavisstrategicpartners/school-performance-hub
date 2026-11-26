@@ -2,12 +2,14 @@ import "server-only";
 
 import type { z } from "zod";
 
+import { dbDate } from "@/lib/dates";
 import { termInput } from "@/lib/validation";
 import { audit } from "@/server/audit";
 import type { SessionContext } from "@/server/auth/types";
 
 import { authorize } from "./actor";
 import { prisma } from "./client";
+import { schoolToday } from "./lessonRecord";
 import { ForbiddenError, NotFoundError, tenant } from "./tenant";
 
 export async function listTerms(session: SessionContext) {
@@ -24,7 +26,8 @@ export async function listTerms(session: SessionContext) {
 export async function getCurrentTerm(session: SessionContext, today = new Date()) {
   const { schoolId } = tenant(session);
   if (!session.membershipId) throw new ForbiddenError("no membership in this school");
-  const day = new Date(today.toISOString().slice(0, 10));
+  // Today in the school's timezone: between 00:00 and 02:00 SAST, UTC's date is still yesterday.
+  const day = dbDate(await schoolToday(schoolId, today));
   return (
     (await prisma.term.findFirst({
       where: { schoolId, startDate: { lte: day }, endDate: { gte: day } },

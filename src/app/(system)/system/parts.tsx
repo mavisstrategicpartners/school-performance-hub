@@ -5,6 +5,7 @@ import type { SessionContext } from "@/server/auth/types";
 import { listMySchools } from "@/server/db/membership";
 
 import { RefreshAt } from "./refresh-at";
+import { instantDate } from "@/lib/dates";
 
 export { Empty, Loading, PageTitle, Section } from "@/app/(admin)/admin/section";
 
@@ -66,4 +67,4 @@ export function SchoolStatusBadge({
   );
 }
 
-export const day = (d: Date) => d.toISOString().slice(0, 10);
+export const day = (d: Date) => instantDate(d);

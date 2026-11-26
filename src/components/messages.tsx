@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { formatDate, isoDate } from "@/lib/dates";
+import { formatInstant } from "@/lib/dates";
 import { MESSAGE_MAX_LENGTH } from "@/lib/validation";
 import type { SessionContext } from "@/server/auth/types";
 import {
@@ -106,7 +106,7 @@ export async function ConversationList({
                     <span className="font-medium">{c.withName}</span>
                     <span className="text-xs text-muted-foreground">
                       About {c.learnerName}
-                      {c.lastAt ? ` · ${formatDate(isoDate(c.lastAt))}` : ""}
+                      {c.lastAt ? ` · ${formatInstant(c.lastAt)}` : ""}
                       {c.status === "closed" ? " · dealt with" : ""}
                     </span>
                   </span>

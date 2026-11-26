@@ -1,3 +1,4 @@
+import { addDays } from "@/lib/dates";
 // Missed-lesson report rules, pure so they can be unit-tested (mvp-plan week 7). The data layer
 // (src/server/db/missedLesson.ts) loads the facts and asks these functions.
 //
@@ -54,9 +55,7 @@ export function patternFlags(
   cases: readonly { teacherMembershipId: string; date: string; status: CaseStatus }[],
   today: string,
 ): PatternFlag[] {
-  const from = new Date(`${today}T00:00:00Z`);
-  from.setUTCDate(from.getUTCDate() - (PATTERN_RULE.days - 1));
-  const since = from.toISOString().slice(0, 10);
+  const since = addDays(today, -(PATTERN_RULE.days - 1));
   const counts = new Map<string, number>();
   for (const c of cases) {
     if (c.status !== "upheld" || c.date < since || c.date > today) continue;

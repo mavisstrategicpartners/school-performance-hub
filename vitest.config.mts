@@ -13,7 +13,13 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts", "src/**/*.test.ts"],
+    include: [
+      "tests/unit/**/*.test.ts",
+      "tests/integration/**/*.test.ts",
+      // Guards: static checks and the parent sweep (tests/guards/README.md)
+      "tests/guards/**/*.test.ts",
+      "src/**/*.test.ts",
+    ],
     environment: "node",
     // Integration tests use a separate database (sph_test) in the local Docker Postgres, recreated
     // from migrations and emptied at the start of every run. Dev data is never touched.

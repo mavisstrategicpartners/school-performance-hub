@@ -1,6 +1,6 @@
 import "server-only";
 
-import { dbDate, isoDate } from "@/lib/dates";
+import { dbDate, isoDate, localDate } from "@/lib/dates";
 import { can } from "@/server/auth/permissions";
 import type { SessionContext } from "@/server/auth/types";
 
@@ -34,6 +34,10 @@ export async function getMyChildrenOverview(session: SessionContext, now = new D
     throw new ForbiddenError("parents only");
   }
   const today = await schoolToday(schoolId, now);
+  const { timezone } = await prisma.school.findUniqueOrThrow({
+    where: { id: schoolId },
+    select: { timezone: true },
+  });
   const term = await currentTerm(schoolId, today);
   const children = await prisma.learnerProfile.findMany({
     where: { schoolId, id: { in: [...actor.linkedLearnerIds] }, archivedAt: null },
@@ -93,8 +97,8 @@ export async function getMyChildrenOverview(session: SessionContext, now = new D
               .map((r) => ({
                 id: r.id,
                 status: r.status,
-                openedOn: isoDate(r.createdAt),
-                closedOn: r.closedAt ? isoDate(r.closedAt) : null,
+                openedOn: localDate(timezone, r.createdAt),
+                closedOn: r.closedAt ? localDate(timezone, r.closedAt) : null,
                 outcome: r.status === "closed" ? r.outcome : null,
               }))
               .sort((a, b) => Number(b.status === "open") - Number(a.status === "open"))

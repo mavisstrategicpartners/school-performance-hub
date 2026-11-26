@@ -1,6 +1,7 @@
 import "server-only";
 
 import { addDays, dbDate, isoDate, localDate, mondayOf } from "@/lib/dates";
+import { zonedInstant } from "@/server/services/officeHours";
 import { toCsv } from "@/lib/csv";
 import { APPOINTMENT_REASON_LABELS } from "@/lib/validation";
 import { audit } from "@/server/audit";
@@ -63,7 +64,12 @@ async function leader(session: SessionContext) {
   return { schoolId, actor, principal, departments };
 }
 
-async function pendingAppointments(schoolId: string, actor: Actor, today: string) {
+async function pendingAppointments(
+  schoolId: string,
+  actor: Actor,
+  today: string,
+  timezone: string,
+) {
   const rows = await prisma.appointment.findMany({
     where: { schoolId, status: "requested", slot: { date: { gte: dbDate(today) } } },
     select: {
@@ -102,7 +108,7 @@ async function pendingAppointments(schoolId: string, actor: Actor, today: string
       parentName: a.parent.user.name,
       learnerName: `${a.learner.firstName} ${a.learner.lastName}`,
       reason: APPOINTMENT_REASON_LABELS[a.reason],
-      requestedOn: isoDate(a.createdAt),
+      requestedOn: localDate(timezone, a.createdAt), // the school's date, not UTC's
     }));
 }
 
@@ -179,7 +185,7 @@ export async function getExceptions(session: SessionContext, now = new Date()) {
           (dbDate(today).getTime() - dbDate(r.dueDate).getTime()) / 86_400_000,
         ),
       })),
-    appointments: await pendingAppointments(schoolId, actor, today),
+    appointments: await pendingAppointments(schoolId, actor, today, school.timezone),
   };
 }
 
@@ -200,8 +206,12 @@ export async function getTrends(session: SessionContext, now = new Date()) {
   const weeks = Array.from({ length: TREND_WEEKS }, (_, i) =>
     addDays(thisMonday, (i - TREND_WEEKS + 1) * 7),
   );
+  // Date-only columns (lesson and case dates) compare as dates; instants (activity, closures)
+  // start and fall into weeks by the school's clock, not UTC's (00:00 Monday SAST is Sunday 22:00
+  // UTC).
   const from = dbDate(weeks[0]);
-  const weekOf = (d: Date) => mondayOf(isoDate(d));
+  const fromInstant = zonedInstant(weeks[0], "00:00", school.timezone);
+  const weekOfInstant = (at: Date) => mondayOf(localDate(school.timezone, at));
   const inDept = principal ? {} : { subject: { departmentId: { in: departments! } } };
 
   const [records, cases, closed, activity, staff] = await Promise.all([
@@ -214,7 +224,7 @@ export async function getTrends(session: SessionContext, now = new Date()) {
       select: { date: true, status: true },
     }),
     prisma.referral.findMany({
-      where: { schoolId, status: "closed", closedAt: { gte: from } },
+      where: { schoolId, status: "closed", closedAt: { gte: fromInstant } },
       select: {
         createdAt: true,
         closedAt: true,
@@ -223,7 +233,12 @@ export async function getTrends(session: SessionContext, now = new Date()) {
     }),
     // Anyone with an audit row that week was active (entering the school writes one).
     prisma.auditLog.findMany({
-      where: { schoolId, scope: "school", actorUserId: { not: null }, createdAt: { gte: from } },
+      where: {
+        schoolId,
+        scope: "school",
+        actorUserId: { not: null },
+        createdAt: { gte: fromInstant },
+      },
       select: { actorUserId: true, createdAt: true },
     }),
     // An HOD counts their department's staff only.
@@ -250,14 +265,14 @@ export async function getTrends(session: SessionContext, now = new Date()) {
   return {
     scope: principal ? ("school" as const) : ("department" as const),
     weeks: weeks.map((week) => {
-      const rec = records.filter((r) => weekOf(r.date) === week);
+      const rec = records.filter((r) => mondayOf(isoDate(r.date)) === week);
       const done = rec.filter((r) => r.status === "done").length;
-      const wc = cases.filter((c) => weekOf(c.date) === week);
-      const cl = closedInScope.filter((r) => weekOf(r.closedAt!) === week);
+      const wc = cases.filter((c) => mondayOf(isoDate(c.date)) === week);
+      const cl = closedInScope.filter((r) => weekOfInstant(r.closedAt!) === week);
       const days = cl.map((r) => (r.closedAt!.getTime() - r.createdAt.getTime()) / 86_400_000);
       const active = new Set(
         activity
-          .filter((a) => weekOf(a.createdAt) === week)
+          .filter((a) => weekOfInstant(a.createdAt) === week)
           .map((a) => a.actorUserId!)
           .filter((id) => !staffIds || staffIds.has(id)),
       );

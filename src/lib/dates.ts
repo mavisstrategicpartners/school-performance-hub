@@ -57,6 +57,40 @@ export function termWeek(termStart: Date, iso: string): number {
   return Math.round(days / 7) + 1;
 }
 
+// ─── Instants (timestamps), shown in school time ───────────
+// A timestamp column (createdAt, closedAt, expiresAt…) is an instant, stored in UTC. Turn it into a
+// date or a time only in the school's timezone, with these helpers: isoDate() is for date-only
+// columns, and gives the wrong day for an instant between 00:00 and 02:00 SAST
+// (tests/guards/date-format.test.ts).
+
+/** The timezone dates and times are shown in: every pilot school's (School.timezone's default). */
+export const DISPLAY_TIMEZONE = "Africa/Johannesburg";
+/** Its label on the audit log, which never shows an unlabelled time. Johannesburg has no DST. */
+export const DISPLAY_TIMEZONE_LABEL = "SAST";
+
+/** An instant's calendar date ("YYYY-MM-DD") in `timeZone`. */
+export function instantDate(at: Date, timeZone = DISPLAY_TIMEZONE): string {
+  return localDate(timeZone, at);
+}
+
+/** An instant as a readable date ("Tuesday 10 November") in `timeZone`. */
+export function formatInstant(at: Date, timeZone = DISPLAY_TIMEZONE): string {
+  return formatDate(instantDate(at, timeZone));
+}
+
+/** An audit time, always labelled: "2026-11-26 14:00 SAST" (with seconds: "14:00:05 SAST"). */
+export function formatAuditTime(at: Date, options: { seconds?: boolean } = {}): string {
+  const time = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(options.seconds ? { second: "2-digit" as const } : {}),
+    hourCycle: "h23",
+    timeZone: DISPLAY_TIMEZONE,
+  }).format(at);
+  return `${instantDate(at)} ${time} ${DISPLAY_TIMEZONE_LABEL}`;
+}
+
+// A date-only value ("YYYY-MM-DD", e.g. from isoDate) as a readable date. Its day never shifts.
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat("en-ZA", {
     weekday: "long",

@@ -17,10 +17,11 @@ import { enterSupportAction, exitSupportAction } from "../actions";
 import { Empty, Loading, PageTitle, Section, SystemFrame } from "../parts";
 
 import { SchoolPicker } from "./school-picker";
+import { formatAuditTime } from "@/lib/dates";
 
 export const metadata = { title: "Support mode · System administration" };
 
-const stamp = (d: Date) => d.toISOString().replace("T", " ").slice(0, 16);
+const stamp = (d: Date) => formatAuditTime(d);
 
 async function Support() {
   const session = await requireSystemAdmin("/system/support");

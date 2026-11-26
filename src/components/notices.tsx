@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { formatDate, isoDate } from "@/lib/dates";
+import { formatInstant } from "@/lib/dates";
 import { NOTICE_AUDIENCE_LABELS } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import type { SessionContext } from "@/server/auth/types";
@@ -16,7 +16,7 @@ import { ForbiddenError, NotFoundError } from "@/server/db/tenant";
 
 import { AcknowledgeNotice, PublishNoticeForm, WithdrawNotice } from "./parent-portal-actions";
 
-const when = (d: Date) => formatDate(isoDate(d));
+const when = (d: Date) => formatInstant(d);
 
 const forbidden = (error: unknown) => {
   if (error instanceof ForbiddenError) redirect("/forbidden");

@@ -19,6 +19,7 @@ import {
   createTermAction,
 } from "../actions";
 import { Empty, Loading, PageTitle, Section } from "../section";
+import { instantDate, isoDate } from "@/lib/dates";
 
 export const metadata = { title: "Grades & classes · School setup" };
 
@@ -35,7 +36,7 @@ async function Structure() {
   const active = members.filter((m) => m.status === "active");
   const hods = active.filter((m) => m.role === "hod");
   const teachers = active.filter((m) => ["teacher", "hod", "principal"].includes(m.role));
-  const year = new Date().getFullYear() + 1;
+  const year = Number(instantDate(new Date()).slice(0, 4)) + 1;
 
   return (
     <>
@@ -217,8 +218,7 @@ async function Structure() {
           <ul aria-label="Terms" className="flex flex-col gap-1 text-sm">
             {terms.map((t) => (
               <li key={t.id}>
-                {t.academicYear} {t.name}: {t.startDate.toISOString().slice(0, 10)} to{" "}
-                {t.endDate.toISOString().slice(0, 10)}
+                {t.academicYear} {t.name}: {isoDate(t.startDate)} to {isoDate(t.endDate)}
               </li>
             ))}
           </ul>

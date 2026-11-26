@@ -6,7 +6,7 @@ import { CloseReferralForm, ReferralEntryForm } from "@/components/early-warning
 import { ReferralStatus } from "@/components/referral-list";
 import { navFor } from "@/components/role-home";
 import { RoleShell } from "@/components/role-shell";
-import { formatDate, isoDate } from "@/lib/dates";
+import { formatDate, formatInstant } from "@/lib/dates";
 import { REFERRAL_ENTRY_LABELS } from "@/lib/validation";
 import { requireRole } from "@/server/auth/guards";
 import { getReferral } from "@/server/db/referral";
@@ -48,7 +48,7 @@ async function Detail({ params }: { params: Params }) {
         </div>
         <p className="text-sm text-muted-foreground">
           Owner {r.ownerName} · due {formatDate(r.dueDate)} · referred by {r.createdBy} on{" "}
-          {formatDate(isoDate(r.createdAt))}
+          {formatInstant(r.createdAt)}
         </p>
       </div>
       {r.sourceLabel && (
@@ -70,7 +70,7 @@ async function Detail({ params }: { params: Params }) {
             {r.entries.map((e) => (
               <li key={e.id} className="flex flex-col gap-0.5 p-3">
                 <span className="text-xs text-muted-foreground">
-                  {REFERRAL_ENTRY_LABELS[e.kind]} · {e.author} · {formatDate(isoDate(e.createdAt))}
+                  {REFERRAL_ENTRY_LABELS[e.kind]} · {e.author} · {formatInstant(e.createdAt)}
                 </span>
                 <span>{e.body}</span>
               </li>
