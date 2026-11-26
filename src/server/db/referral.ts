@@ -457,6 +457,7 @@ export async function getReferral(session: SessionContext, id: string, now = new
 export async function addReferralEntry(
   session: SessionContext,
   input: z.input<typeof referralEntryInput>,
+  now = new Date(),
 ) {
   const data = referralEntryInput.parse(input);
   const { schoolId, referral, resource } = await loadReferral(session, data.referralId);
@@ -470,6 +471,7 @@ export async function addReferralEntry(
         kind: data.kind,
         body: data.body,
         authorMembershipId: session.membershipId!,
+        createdAt: now, // orders the log
       },
     });
     await audit(

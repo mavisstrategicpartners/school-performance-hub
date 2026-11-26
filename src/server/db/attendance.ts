@@ -104,7 +104,7 @@ export async function saveRegister(
       if (before?.status === entry.status) continue;
       const after = await tx.attendanceRecord.upsert({
         where: { schoolId_learnerId_date: key },
-        create: { ...key, status: entry.status, recordedByMembershipId },
+        create: { ...key, status: entry.status, recordedByMembershipId, createdAt: now },
         update: { status: entry.status, recordedByMembershipId },
       });
       await audit(
@@ -163,6 +163,7 @@ export async function recordMissedWork(
         title: data.title,
         dueDate: dbDate(data.dueDate),
         recordedByMembershipId: session.membershipId!,
+        createdAt: now,
       },
     });
     await audit(

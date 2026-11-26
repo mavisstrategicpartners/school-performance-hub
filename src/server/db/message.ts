@@ -227,7 +227,8 @@ export async function sendNewMessage(
     });
     await checkLimits(tx, schoolId, actor.membershipId, !conversation, now, office.timezone);
     if (!conversation) {
-      conversation = await tx.conversation.create({ data: key });
+      // Its createdAt counts towards the daily limit, on the same clock as the check above.
+      conversation = await tx.conversation.create({ data: { ...key, createdAt: now } });
       await audit(
         {
           session,

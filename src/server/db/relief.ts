@@ -232,7 +232,7 @@ export async function setStaffStatus(
     });
     const after = await tx.staffStatus.upsert({
       where: { schoolId_membershipId_date: key },
-      create: { ...key, ...fields },
+      create: { ...key, ...fields, createdAt: now },
       update: fields,
     });
     await audit(
@@ -308,6 +308,7 @@ export async function assignRelief(
         absentMembershipId: lesson.teacherMembershipId,
         reliefMembershipId: data.reliefMembershipId,
         assignedByMembershipId,
+        createdAt: now,
       },
     });
     await audit(

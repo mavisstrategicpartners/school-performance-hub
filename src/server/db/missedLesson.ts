@@ -224,7 +224,13 @@ export async function reportMissedLesson(
       );
     }
     const report = await tx.missedLessonReport.create({
-      data: { schoolId, caseId: missedCase.id, reporterMembershipId, date: dbDate(date) },
+      data: {
+        schoolId,
+        caseId: missedCase.id,
+        reporterMembershipId,
+        date: dbDate(date),
+        createdAt: now,
+      },
     });
     await audit(
       {
@@ -506,7 +512,7 @@ export async function decideCase(
       };
       const after = await tx.lessonRecord.upsert({
         where: { schoolId_slotId_date: key },
-        create: { ...key, ...fields },
+        create: { ...key, ...fields, createdAt: now },
         update: fields,
       });
       await audit(

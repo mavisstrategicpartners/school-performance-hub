@@ -81,7 +81,11 @@ export async function listMyNotices(session: SessionContext) {
 export type MyNotice = Awaited<ReturnType<typeof listMyNotices>>[number];
 
 // "I have read this", once, on a notice that asks for it and is aimed at the member.
-export async function acknowledgeNotice(session: SessionContext, noticeId: string) {
+export async function acknowledgeNotice(
+  session: SessionContext,
+  noticeId: string,
+  now = new Date(),
+) {
   const { schoolId } = tenant(session);
   const notice = await prisma.notice.findFirst({
     where: { id: noticeId, schoolId, publishedAt: { not: null }, withdrawnAt: null },
@@ -98,7 +102,7 @@ export async function acknowledgeNotice(session: SessionContext, noticeId: strin
     });
     if (existing) throw new NoticeRuleError("You have already acknowledged this notice.");
     const ack = await tx.noticeAcknowledgement.create({
-      data: { schoolId, noticeId: notice.id, membershipId },
+      data: { schoolId, noticeId: notice.id, membershipId, createdAt: now },
     });
     await audit(
       {
@@ -140,6 +144,7 @@ export async function publishNotice(
         requiresAck: data.requiresAck,
         publishedAt: now,
         createdByMembershipId: session.membershipId!,
+        createdAt: now,
       },
     });
     await audit(

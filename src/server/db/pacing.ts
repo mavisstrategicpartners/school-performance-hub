@@ -344,6 +344,7 @@ export async function addPacingNote(
         kind: data.kind,
         body: data.body,
         authorMembershipId,
+        createdAt: now, // orders the thread
       },
     });
     await audit(

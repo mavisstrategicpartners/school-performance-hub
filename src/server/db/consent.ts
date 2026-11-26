@@ -68,6 +68,7 @@ export async function publishConsentRequest(
         dueDate: data.dueDate ? dbDate(data.dueDate) : null,
         publishedAt: now,
         createdByMembershipId: session.membershipId!,
+        createdAt: now,
       },
     });
     await audit(
@@ -288,7 +289,11 @@ export async function listMyConsentRequests(session: SessionContext) {
 export type MyConsentRequest = Awaited<ReturnType<typeof listMyConsentRequests>>[number];
 
 // A parent's answer for one linked child. Withdrawing needs a current "granted".
-export async function recordConsent(session: SessionContext, input: z.input<typeof consentInput>) {
+export async function recordConsent(
+  session: SessionContext,
+  input: z.input<typeof consentInput>,
+  now = new Date(),
+) {
   const { schoolId } = tenant(session);
   const data = consentInput.parse(input);
   const request = await prisma.consentRequest.findFirst({
@@ -326,6 +331,7 @@ export async function recordConsent(session: SessionContext, input: z.input<type
         parentMembershipId: session.membershipId!,
         decision: data.decision,
         note: data.note,
+        createdAt: now, // orders the history: the latest answer is the current one
       },
     });
     await audit(

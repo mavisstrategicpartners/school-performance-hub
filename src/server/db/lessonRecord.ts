@@ -236,7 +236,7 @@ export async function markLesson(
     }
     const after = await tx.lessonRecord.upsert({
       where: { schoolId_slotId_date: key },
-      create: { ...key, ...fields, recordedByMembershipId },
+      create: { ...key, ...fields, recordedByMembershipId, createdAt: now },
       update: { ...fields, recordedByMembershipId },
     });
     await audit(

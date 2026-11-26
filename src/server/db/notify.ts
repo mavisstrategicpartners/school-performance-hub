@@ -325,7 +325,7 @@ async function dispatchOverdueDigest(
   const todayDb = new Date(`${today}T00:00:00.000Z`);
   try {
     await prisma.notificationDigest.create({
-      data: { schoolId: school.id, kind: DIGEST, date: todayDb },
+      data: { schoolId: school.id, kind: DIGEST, date: todayDb, sentAt: now },
     });
   } catch (error) {
     if (typeof error === "object" && error && "code" in error && error.code === "P2002") return;

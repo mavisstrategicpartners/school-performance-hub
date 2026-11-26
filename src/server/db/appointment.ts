@@ -105,6 +105,7 @@ export async function createSlot(
         startTime: data.startTime,
         endTime: data.endTime,
         location: data.location,
+        createdAt: now,
       },
     });
     await audit(
@@ -344,6 +345,7 @@ export async function bookAppointment(
           parentMembershipId: session.membershipId!,
           reason: data.reason,
           note: data.note,
+          createdAt: now,
         },
       });
       await audit(
@@ -502,6 +504,7 @@ export async function rescheduleAppointment(
           status: byStaff ? "confirmed" : "requested",
           decidedAt: byStaff ? now : null,
           rescheduledFromId: before.id,
+          createdAt: now,
         },
       });
       await audit(
