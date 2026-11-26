@@ -2,10 +2,12 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { ZodError } from "zod";
 
 import type { FormState } from "@/components/form-parts";
 import { getSessionContext } from "@/server/auth/session";
+import { dispatchNotifications } from "@/server/db/notify";
 import {
   ReliefRuleError,
   assignRelief,
@@ -16,8 +18,12 @@ import {
 import { ForbiddenError, NotFoundError } from "@/server/db/tenant";
 
 // Relief board actions, shared by /principal/relief, /hod/relief and /admin/relief. The data layer
-// re-checks the active school and the permission, and audits.
-async function run(write: () => Promise<string>): Promise<FormState> {
+// re-checks the active school and the permission, and audits. After an assignment or a decision,
+// the email dispatcher runs for the school once the response has gone (src/server/db/notify.ts).
+async function run(
+  write: () => Promise<string>,
+  notifySchoolId?: string | null,
+): Promise<FormState> {
   let message: string;
   try {
     message = await write();
@@ -33,6 +39,13 @@ async function run(write: () => Promise<string>): Promise<FormState> {
       return { error: "Someone else just assigned relief here. Refresh and try again." };
     }
     throw error;
+  }
+  if (notifySchoolId) {
+    after(() =>
+      dispatchNotifications({ schoolId: notifySchoolId }).catch((error) =>
+        console.error("notify failed", error),
+      ),
+    );
   }
   refresh();
   return { message };
@@ -66,7 +79,7 @@ export async function assignReliefAction(_: FormState, fd: FormData): Promise<Fo
       reliefMembershipId: text(fd, "reliefMembershipId"),
     });
     return "Relief assigned. The Admin confirms it next.";
-  });
+  }, s.activeSchoolId);
 }
 
 export async function decideReliefAction(_: FormState, fd: FormData): Promise<FormState> {
@@ -78,5 +91,5 @@ export async function decideReliefAction(_: FormState, fd: FormData): Promise<Fo
     }
     await confirmRelief(s, text(fd, "reliefId"));
     return "Relief confirmed.";
-  });
+  }, s.activeSchoolId);
 }

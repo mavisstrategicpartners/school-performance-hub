@@ -102,6 +102,8 @@ export async function createReferralAction(_: FormState, fd: FormData): Promise<
       reason: text(fd, "reason"),
       ownerMembershipId: text(fd, "ownerMembershipId"),
       dueDate: text(fd, "dueDate"),
+      source: (text(fd, "source") || "manual") as "manual",
+      sourceRef: text(fd, "sourceRef"),
     });
     if (referral.canRead) id = referral.id;
     return referral.canRead ? "Referral created." : "Referral created and handed to its owner.";

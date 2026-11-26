@@ -118,20 +118,48 @@ export function ResolveMissedWork({ id }: { id: string }) {
   );
 }
 
+// A new referral. From a learner page the learner is fixed; from "Start a referral" on a class-level
+// source (a verified report, red pacing) the person chooses the learner. The reason may be pre-filled
+// and is always editable; nothing is created until the person submits.
 export function ReferralForm({
   learnerId,
+  learners,
   owners,
   defaultOwner,
   today,
+  reason = "",
+  source = "manual",
+  sourceRef = null,
 }: {
-  learnerId: string;
+  learnerId?: string;
+  learners?: { id: string; name: string; className: string }[];
   owners: { membershipId: string; name: string; role: Role }[];
   defaultOwner: string;
   today: string;
+  reason?: string;
+  source?: string;
+  sourceRef?: string | null;
 }) {
   return (
     <ActionForm action={createReferralAction} submitLabel="Create referral">
-      <input type="hidden" name="learnerId" value={learnerId} />
+      <input type="hidden" name="source" value={source} />
+      {sourceRef && <input type="hidden" name="sourceRef" value={sourceRef} />}
+      {learnerId ? (
+        <input type="hidden" name="learnerId" value={learnerId} />
+      ) : (
+        <Field label="Learner" htmlFor="ref-learner">
+          <NativeSelect id="ref-learner" name="learnerId" required defaultValue="">
+            <option value="" disabled>
+              Choose the learner
+            </option>
+            {learners?.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name} ({l.className})
+              </option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
       <Field label="Reason" htmlFor="ref-reason">
         <textarea
           id="ref-reason"
@@ -139,6 +167,7 @@ export function ReferralForm({
           rows={3}
           required
           maxLength={1000}
+          defaultValue={reason}
           className={textarea}
         />
       </Field>

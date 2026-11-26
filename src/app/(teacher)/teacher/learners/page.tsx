@@ -65,7 +65,7 @@ async function List({ searchParams }: { searchParams: Search }) {
       ) : (
         <ol aria-label="Learners by risk" className="flex flex-col divide-y rounded-lg border">
           {list.learners.map((l) => (
-            <li key={l.id}>
+            <li key={l.id} className="flex flex-col">
               <Link
                 href={`/teacher/learners/${l.id}`}
                 className="flex flex-col gap-1 p-3 hover:bg-muted/50 sm:flex-row sm:items-start sm:justify-between"
@@ -85,6 +85,16 @@ async function List({ searchParams }: { searchParams: Search }) {
                 </span>
                 <RiskBadge risk={l.risk} />
               </Link>
+              {/* Human-initiated only: opens a pre-filled form; nothing is created until submitted. */}
+              {l.risk === "red" && (
+                <Link
+                  href={`/teacher/referrals/new?source=risk&learner=${l.id}`}
+                  className="self-start px-3 pb-3 text-sm text-link underline-offset-4 hover:underline"
+                  aria-label={`Start a referral for ${l.name}`}
+                >
+                  Start a referral
+                </Link>
+              )}
             </li>
           ))}
         </ol>

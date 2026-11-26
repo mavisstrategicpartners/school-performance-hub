@@ -126,6 +126,15 @@ enum ReferralStatus {
   closed
 }
 
+// What a referral was started from (week 10). Always a person's choice: the system never creates a
+// referral on its own (no automatic discipline or intervention).
+enum ReferralSource {
+  manual
+  risk
+  verification
+  pacing
+}
+
 // What happened on a referral: an action taken, an evidence note, or a contact with a parent.
 enum ReferralEntryKind {
   action
@@ -163,6 +172,12 @@ enum AppointmentReason {
   behaviour
   wellbeing
   other
+}
+
+// Whether a confirmed parent meeting took place (week 10), recorded by the staff member.
+enum AppointmentAttendance {
+  attended
+  no_show
 }
 
 enum ConversationStatus {
@@ -225,6 +240,7 @@ model School {
   appointments      Appointment[]
   conversations     Conversation[]
   messages          Message[]
+  digests           NotificationDigest[]
 }
 
 // GLOBAL (approved exception). School access is via Membership only.
@@ -807,20 +823,22 @@ model StaffStatus {
 // A relief teacher covering one timetable slot on one date for its absent teacher. periodId is
 // copied from the slot so the database can refuse a relief teacher in two places at once.
 model ReliefAssignment {
-  id                      String       @id @default(cuid())
+  id                      String        @id @default(cuid())
   schoolId                String
-  date                    DateTime     @db.Date
+  date                    DateTime      @db.Date
   slotId                  String
   periodId                String
   absentMembershipId      String
   reliefMembershipId      String
-  status                  ReliefStatus @default(pending)
+  status                  ReliefStatus  @default(pending)
+  // Outbox: the status the email dispatcher last emailed about (src/server/db/notify.ts)
+  notifiedStatus          ReliefStatus?
   assignedByMembershipId  String
   // Set only from the confirming Admin's own session (src/server/db/relief.ts); no FK
   confirmedByMembershipId String?
   confirmedAt             DateTime?
-  createdAt               DateTime     @default(now())
-  updatedAt               DateTime     @updatedAt
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
 
   school     School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   slot       TimetableSlot   @relation(fields: [schoolId, slotId], references: [schoolId, id], onDelete: Restrict)
@@ -955,6 +973,12 @@ model Referral {
   closedByMembershipId  String?
   closedAt              DateTime?
   createdByMembershipId String
+  // Where it was started from, for tracing detection to action: the learner risk list, a verified
+  // missed-lesson report (sourceRef: the case id) or red pacing (sourceRef: the class-subject id).
+  // No FK; checked in src/server/db/referral.ts. sourceLabel is a snapshot for staff, never parents.
+  source                ReferralSource @default(manual)
+  sourceRef             String?
+  sourceLabel           String?
   createdAt             DateTime       @default(now())
   updatedAt             DateTime       @updatedAt
 
@@ -1107,23 +1131,28 @@ model ConsultationSlot {
 // them; no FK). The migration adds a partial unique index: one live (requested or confirmed)
 // appointment per slot.
 model Appointment {
-  id                      String             @id @default(cuid())
+  id                      String                 @id @default(cuid())
   schoolId                String
   slotId                  String
   learnerId               String
   parentMembershipId      String
   reason                  AppointmentReason
   note                    String?
-  status                  AppointmentStatus  @default(requested)
+  status                  AppointmentStatus      @default(requested)
   rescheduledFromId       String?
   decidedAt               DateTime?
   cancelledAt             DateTime?
   // Set only from the cancelling member's own session (src/server/db/appointment.ts); no FK
   cancelledByMembershipId String?
-  // Outbox: the status the dispatcher last emailed about (src/server/notify.ts)
+  // Outbox: the status the dispatcher last emailed about (src/server/db/notify.ts)
   notifiedStatus          AppointmentStatus?
-  createdAt               DateTime           @default(now())
-  updatedAt               DateTime           @updatedAt
+  // After a confirmed meeting (week 10): did it happen, and a short note. Recorded by the staff
+  // member; the note is staff-only, the parent sees attended / missed.
+  attendance              AppointmentAttendance?
+  outcomeNote             String?
+  outcomeRecordedAt       DateTime?
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
 
   school  School           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   slot    ConsultationSlot @relation(fields: [schoolId, slotId], references: [schoolId, id], onDelete: Restrict)
@@ -1180,4 +1209,20 @@ model Message {
   @@unique([schoolId, id])
   @@index([schoolId, conversationId, sentAt])
   @@index([schoolId, notifiedAt, deliverAt])
+}
+
+// ─── Notifications (week 10) ───────────────────────────────
+
+// One row per school, digest kind and school date: claimed before a daily digest email is sent,
+// so each digest goes out at most once a day (src/server/db/notify.ts).
+model NotificationDigest {
+  id       String   @id @default(cuid())
+  schoolId String
+  kind     String // "overdue_referrals"
+  date     DateTime @db.Date
+  sentAt   DateTime @default(now())
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, kind, date])
 }

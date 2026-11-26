@@ -19,8 +19,8 @@ const runScript = (script: string, args: string[]) =>
 
 // Empty sph_test, then create one fictional school and its School Admin through the real
 // bootstrap script (same code path as `pnpm bootstrap:school`), and the first system admin through
-// the real `pnpm system:add-admin` script. Finally the example integrations register rows (the dev
-// seed's three; the seed itself refuses sph_test).
+// the real `pnpm system:add-admin` script. Then the Riverside demo school, and finally the example
+// integrations register rows (the dev seed's three; the seed itself refuses sph_test).
 export default async function globalSetup() {
   await resetTestDatabase();
   runScript("scripts/bootstrap-school.mts", [
@@ -35,6 +35,9 @@ export default async function globalSetup() {
     "--password",
     ADMIN.password,
   ]);
+
+  // The Riverside demo school (one account per role, red learner in 10A) for the week 10 journeys.
+  runScript("tests/e2e/seed-riverside.mts", []);
 
   const out = runScript("scripts/system-add-admin.mts", [SYSADMIN.email, "--name", "E2E Sysadmin"]);
   const url = out.match(/https?:\/\/\S+\/reset-password\/\S+/)?.[0];

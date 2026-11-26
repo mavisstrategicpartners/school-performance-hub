@@ -2,13 +2,19 @@ import { redirect } from "next/navigation";
 
 import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
-import { APPOINTMENT_REASON_LABELS, APPOINTMENT_STATUS_LABELS } from "@/lib/validation";
+import {
+  APPOINTMENT_REASON_LABELS,
+  APPOINTMENT_STATUS_LABELS,
+  MEETING_ATTENDANCE_LABELS,
+} from "@/lib/validation";
 import type { SessionContext } from "@/server/auth/types";
 import {
   type MyAppointment,
   type MySlot,
+  type RecentMeeting,
   listBookingOptions,
   listMyAppointments,
+  listMyRecentMeetings,
   listMySlots,
 } from "@/server/db/appointment";
 import { ForbiddenError } from "@/server/db/tenant";
@@ -17,6 +23,7 @@ import {
   BookSlotForm,
   CancelAppointment,
   DecideAppointment,
+  MeetingOutcomeForm,
   RemoveSlot,
   RescheduleForm,
   SlotForm,
@@ -86,8 +93,44 @@ function SlotRow({ slot, free }: { slot: MySlot; free: MySlot[] }) {
   );
 }
 
+function RecentRow({ m }: { m: RecentMeeting }) {
+  return (
+    <li className="flex flex-col gap-2 p-3">
+      <div className="flex items-start justify-between gap-3">
+        <span className="text-sm font-medium">{when(m.slot)}</span>
+        {m.attendance && (
+          <span
+            className={cn(
+              "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
+              m.attendance === "attended"
+                ? "bg-success-soft text-success-strong"
+                : "bg-muted text-muted-foreground",
+            )}
+          >
+            {MEETING_ATTENDANCE_LABELS[m.attendance]}
+          </span>
+        )}
+      </div>
+      <p className="text-sm">
+        {m.parentName} about {m.learnerName}{" "}
+        <span className="text-muted-foreground">
+          ({m.className}) · {APPOINTMENT_REASON_LABELS[m.reason]}
+        </span>
+      </p>
+      {m.attendance ? (
+        m.outcomeNote && <p className="rounded-md bg-muted p-2 text-sm">{m.outcomeNote}</p>
+      ) : (
+        <MeetingOutcomeForm appointmentId={m.id} />
+      )}
+    </li>
+  );
+}
+
 export async function TeacherAppointments({ session }: { session: SessionContext }) {
-  const { today, slots } = await listMySlots(session).catch(forbidden);
+  const [{ today, slots }, recent] = await Promise.all([
+    listMySlots(session).catch(forbidden),
+    listMyRecentMeetings(session).catch(forbidden),
+  ]);
   const free = slots.filter((s) => !s.booking);
   const waiting = slots.filter((s) => s.booking?.status === "requested").length;
   return (
@@ -121,6 +164,22 @@ export async function TeacherAppointments({ session }: { session: SessionContext
           </ol>
         )}
       </section>
+      {recent.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="ta-recent">
+          <h2 id="ta-recent" className="font-medium">
+            Recent meetings
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Record whether each meeting took place. The note is for staff only; the parent sees
+            whether it took place.
+          </p>
+          <ol aria-label="Recent meetings" className="flex flex-col divide-y rounded-lg border">
+            {recent.map((m) => (
+              <RecentRow key={m.id} m={m} />
+            ))}
+          </ol>
+        </section>
+      )}
     </>
   );
 }
@@ -128,12 +187,19 @@ export async function TeacherAppointments({ session }: { session: SessionContext
 // ─── Parents: book, and their bookings ─────────────────────
 
 function BookingRow({ a }: { a: MyAppointment }) {
-  const live = a.status === "requested" || a.status === "confirmed";
+  // Movable or cancellable only while it is still to come.
+  const live = (a.status === "requested" || a.status === "confirmed") && !a.attendance;
   return (
     <li className="flex flex-col gap-2 p-3">
       <div className="flex items-start justify-between gap-3">
         <span className="text-sm font-medium">{when(a.slot)}</span>
-        <AppointmentStatus status={a.status} />
+        {a.attendance ? (
+          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
+            {a.attendance === "attended" ? "Meeting took place" : "Marked as missed"}
+          </span>
+        ) : (
+          <AppointmentStatus status={a.status} />
+        )}
       </div>
       <p className="text-sm">
         With {a.slot.staffName} about {a.learnerName}{" "}

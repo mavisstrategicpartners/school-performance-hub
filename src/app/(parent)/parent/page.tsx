@@ -3,12 +3,14 @@ import { Suspense } from "react";
 
 import { navFor } from "@/components/role-home";
 import { RoleShell } from "@/components/role-shell";
+import { formatDate } from "@/lib/dates";
+import { cn } from "@/lib/utils";
 import { requireRole } from "@/server/auth/guards";
 import { listMyAppointments } from "@/server/db/appointment";
 import { listMyConsentRequests } from "@/server/db/consent";
 import { listMyConversations } from "@/server/db/message";
-import { listMyChildren } from "@/server/db/guardianLink";
 import { listMyNotices } from "@/server/db/notice";
+import { type ChildOverview, getMyChildrenOverview } from "@/server/db/parentView";
 import { getActiveSchool } from "@/server/db/school";
 
 export const metadata = { title: "Parent · School Performance Hub" };
@@ -22,12 +24,73 @@ function Tile({ href, title, line }: { href: string; title: string; line: string
   );
 }
 
+// One linked child: this term's attendance and any support the school has started for them, with
+// its status and, once closed, the outcome. Staff notes, reasons and other learners never appear
+// (src/server/db/parentView.ts).
+function ChildCard({ child }: { child: ChildOverview }) {
+  const a = child.attendance;
+  return (
+    <li className="flex flex-col gap-3 rounded-lg border p-4">
+      <h3 className="font-medium">
+        {child.name} <span className="text-muted-foreground">· {child.className}</span>
+      </h3>
+      <p className="text-sm">
+        <span className="font-medium">Attendance{child.term ? ` (${child.term})` : ""}:</span>{" "}
+        {a.days === 0
+          ? "no register taken yet this term."
+          : `present ${a.present + a.late} of ${a.days} school days recorded` +
+            `${a.late ? ` (late on ${a.late})` : ""} · absent ${a.absent}.`}
+      </p>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium">Support from the school</span>
+        {child.referrals.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Nothing at the moment.</p>
+        ) : (
+          <ul aria-label={`Support for ${child.name}`} className="flex flex-col gap-2">
+            {child.referrals.map((r) => (
+              <li key={r.id} className="flex flex-col gap-1 rounded-md bg-muted p-3 text-sm">
+                <span className="flex items-start justify-between gap-3">
+                  <span>Started {formatDate(r.openedOn)}</span>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
+                      r.status === "open"
+                        ? "bg-warning-soft text-warning-strong"
+                        : "bg-success-soft text-success-strong",
+                    )}
+                  >
+                    {r.status === "open" ? "In progress" : "Completed"}
+                  </span>
+                </span>
+                {r.status === "open" ? (
+                  <span className="text-muted-foreground">
+                    A member of staff is following up. You may be contacted.
+                  </span>
+                ) : (
+                  <>
+                    <span className="text-xs text-muted-foreground">
+                      Completed {formatDate(r.closedOn!)}
+                    </span>
+                    <span>
+                      <span className="font-medium">Outcome:</span> {r.outcome}
+                    </span>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </li>
+  );
+}
+
 // A parent's home: their linked children (and only those), and what is waiting for them.
 async function Home() {
   const session = await requireRole(["parent"], "/parent");
   const [school, children, notices, forms, meetings, conversations] = await Promise.all([
     getActiveSchool(session),
-    listMyChildren(session),
+    getMyChildrenOverview(session),
     listMyNotices(session),
     listMyConsentRequests(session),
     listMyAppointments(session),
@@ -54,12 +117,9 @@ async function Home() {
             No children are linked to your account yet. Ask the school office to link them.
           </p>
         ) : (
-          <ul className="flex flex-col divide-y rounded-lg border text-sm">
+          <ul aria-label="Your children" className="flex flex-col gap-3">
             {children.map((c) => (
-              <li key={c.id} className="p-3">
-                {c.firstName} {c.lastName}{" "}
-                <span className="text-muted-foreground">· {c.class.name}</span>
-              </li>
+              <ChildCard key={c.id} child={c} />
             ))}
           </ul>
         )}

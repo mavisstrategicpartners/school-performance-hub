@@ -2,16 +2,23 @@ import "server-only";
 
 import type { z } from "zod";
 
-import { addDays, dbDate, isoDate } from "@/lib/dates";
-import { referralCloseInput, referralEntryInput, referralInput } from "@/lib/validation";
+import { addDays, dbDate, formatDate, isoDate } from "@/lib/dates";
+import {
+  REFERRAL_SOURCES,
+  referralCloseInput,
+  referralEntryInput,
+  referralInput,
+} from "@/lib/validation";
 import { audit } from "@/server/audit";
 import { type AnyActor, can } from "@/server/auth/permissions";
 import type { SessionContext } from "@/server/auth/types";
+import { RISK_LABELS } from "@/server/services/risk";
 
 import { authorize, learnerFacts, loadActor } from "./actor";
 import { prisma } from "./client";
 import { schoolToday } from "./lessonRecord";
 import { assertSchoolMember } from "./links";
+import { getLearnerRisk } from "./risk";
 import { ForbiddenError, NotFoundError, tenant } from "./tenant";
 
 export class ReferralRuleError extends Error {}
@@ -44,6 +51,185 @@ export async function listReferralOwners(session: SessionContext) {
   return members.map((m) => ({ membershipId: m.id, name: m.user.name, role: m.role }));
 }
 
+// ─── Where a referral is started from (week 10) ────────────
+// "Start a referral" links on the risk list, a verified missed-lesson report and red pacing open a
+// pre-filled form; a person always chooses the learner, owner and due date and submits it. The
+// system never creates a referral on its own. The source is re-checked here on submit: it must be
+// in this school and visible to the person, and the learner must be in its class.
+
+type Source = (typeof REFERRAL_SOURCES)[number];
+type ResolvedSource = {
+  source: Source;
+  sourceRef: string | null;
+  label: string | null;
+  /** The class the source is about (verification, pacing): the learner must be in it. */
+  classId: string | null;
+  /** A suggested reason for the form. */
+  reason: string;
+};
+
+async function resolveSource(
+  session: SessionContext,
+  actor: AnyActor,
+  source: Source,
+  sourceRef: string | null | undefined,
+  learnerId: string | null,
+  now: Date,
+): Promise<ResolvedSource> {
+  const { schoolId } = tenant(session);
+  if (actor.kind === "platform") throw new ForbiddenError("create referral");
+  if (source === "manual") {
+    return { source, sourceRef: null, label: null, classId: null, reason: "" };
+  }
+  if (source === "risk") {
+    if (!learnerId) throw new NotFoundError("learner");
+    const risk = await getLearnerRisk(session, learnerId, now); // learnerRisk.read
+    const label = `Learner risk list: ${RISK_LABELS[risk.risk]}${
+      risk.reasons.length ? ` (${risk.reasons.join("; ")})` : ""
+    }`;
+    return {
+      source,
+      sourceRef: null,
+      label,
+      classId: null,
+      reason: risk.reasons.length
+        ? `${risk.reasons.join(". ")}. Please follow up with the learner and their family.`
+        : "",
+    };
+  }
+  if (!sourceRef) throw new NotFoundError(source === "pacing" ? "class subject" : "report");
+  if (source === "verification") {
+    const c = await prisma.missedLessonCase.findFirst({
+      where: { id: sourceRef, schoolId },
+      select: {
+        status: true,
+        date: true,
+        teacherMembershipId: true,
+        slot: {
+          select: {
+            classId: true,
+            class: { select: { name: true } },
+            subject: { select: { name: true, departmentId: true } },
+          },
+        },
+      },
+    });
+    if (!c) throw new NotFoundError("report");
+    const readable = can(actor, "read", {
+      type: "missedLessonReport",
+      schoolId,
+      classId: c.slot.classId,
+      departmentId: c.slot.subject.departmentId,
+      teacherMembershipId: c.teacherMembershipId,
+    });
+    if (!readable) throw new ForbiddenError("read missedLessonReport");
+    if (c.status !== "upheld") {
+      throw new ReferralRuleError("Only a verified (upheld) report can start a referral.");
+    }
+    const lesson = `${c.slot.subject.name}, ${c.slot.class.name}, ${formatDate(isoDate(c.date))}`;
+    return {
+      source,
+      sourceRef,
+      label: `Verified missed-lesson report: ${lesson}`,
+      classId: c.slot.classId,
+      reason: `A ${lesson} lesson did not take place (verified). Please make sure this learner catches up on the work.`,
+    };
+  }
+  const cs = await prisma.classSubject.findFirst({
+    where: { id: sourceRef, schoolId, archivedAt: null },
+    select: {
+      classId: true,
+      teacherMembershipId: true,
+      class: { select: { name: true } },
+      subject: { select: { name: true, departmentId: true } },
+      teacher: { select: { user: { select: { name: true } } } },
+    },
+  });
+  if (!cs) throw new NotFoundError("class subject");
+  const readable = can(actor, "read", {
+    type: "pacing",
+    schoolId,
+    teacherMembershipId: cs.teacherMembershipId ?? "",
+    departmentId: cs.subject.departmentId,
+  });
+  if (!readable) throw new ForbiddenError("read pacing");
+  const what = `${cs.subject.name}, ${cs.class.name}`;
+  return {
+    source,
+    sourceRef,
+    label: `Curriculum delay: ${what} (${cs.teacher?.user.name ?? "no teacher assigned"})`,
+    classId: cs.classId,
+    reason: `${what} is behind the curriculum plan. Please check how this learner is coping and support them to catch up.`,
+  };
+}
+
+/**
+ * Everything the "Start a referral" form needs, pre-filled from its source. Creates nothing: the
+ * person reviews it, chooses the learner (for a class-level source), owner and due date, and submits.
+ */
+export async function getReferralDraft(
+  session: SessionContext,
+  input: { source: Source; sourceRef?: string | null; learnerId?: string | null },
+  now = new Date(),
+) {
+  const { schoolId } = tenant(session);
+  const actor = await loadActor(session);
+  const learnerId = input.learnerId ?? null;
+  const resolved = await resolveSource(
+    session,
+    actor,
+    input.source,
+    input.sourceRef,
+    learnerId,
+    now,
+  );
+  // The learner is fixed (risk, or a link from a learner page), or chosen from the source's class.
+  if (!learnerId && !resolved.classId) throw new NotFoundError("learner");
+  const learners = await prisma.learnerProfile.findMany({
+    where: {
+      schoolId,
+      archivedAt: null,
+      ...(learnerId ? { id: learnerId } : { classId: resolved.classId! }),
+    },
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      classId: true,
+      class: { select: { name: true } },
+    },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  });
+  if (learnerId && learners.length === 0) throw new NotFoundError("learner");
+  if (learners.length === 0) throw new ReferralRuleError("There are no learners in this class.");
+  if (learnerId && resolved.classId && learners[0].classId !== resolved.classId) {
+    throw new ReferralRuleError("That learner isn't in the class this referral is about.");
+  }
+  // Referral.create has one rule per class (all these learners share it): check it once.
+  const facts = (await learnerFacts(schoolId, learners[0].id))!;
+  if (!can(actor, "create", resourceOf(schoolId, facts))) {
+    throw new ForbiddenError("create referral");
+  }
+  const [owners, today] = await Promise.all([
+    listReferralOwners(session),
+    schoolToday(schoolId, now),
+  ]);
+  return {
+    ...resolved,
+    today,
+    owners,
+    defaultOwner: session.membershipId!,
+    learnerFixed: !!learnerId,
+    learners: learners.map((l) => ({
+      id: l.id,
+      name: `${l.firstName} ${l.lastName}`,
+      className: l.class.name,
+    })),
+  };
+}
+
+export type ReferralDraft = Awaited<ReturnType<typeof getReferralDraft>>;
+
 export async function createReferral(
   session: SessionContext,
   input: z.input<typeof referralInput>,
@@ -58,6 +244,10 @@ export async function createReferral(
   if (data.dueDate <= (await schoolToday(schoolId, now))) {
     throw new ReferralRuleError("The due date must be after today.");
   }
+  const src = await resolveSource(session, actor, data.source, data.sourceRef, data.learnerId, now);
+  if (src.classId && !facts.classIds.includes(src.classId)) {
+    throw new ReferralRuleError("That learner isn't in the class this referral is about.");
+  }
   return prisma.$transaction(async (tx) => {
     await assertSchoolMember(tx, schoolId, data.ownerMembershipId, OWNER_ROLES, "Owner");
     const referral = await tx.referral.create({
@@ -68,6 +258,10 @@ export async function createReferral(
         ownerMembershipId: data.ownerMembershipId,
         dueDate: dbDate(data.dueDate),
         createdByMembershipId,
+        source: src.source,
+        sourceRef: src.sourceRef,
+        sourceLabel: src.label,
+        createdAt: now, // the same clock as the due-date check (parents see the date opened)
       },
     });
     await audit(
@@ -76,6 +270,9 @@ export async function createReferral(
         action: "referral.create",
         resource: { type: "Referral", id: referral.id },
         after: referral,
+        ...(src.source === "manual"
+          ? {}
+          : { meta: { source: src.source, sourceRef: src.sourceRef } }),
       },
       tx,
     );
@@ -197,12 +394,19 @@ async function loadReferral(session: SessionContext, id: string) {
 export async function getReferral(session: SessionContext, id: string, now = new Date()) {
   const { schoolId, resource } = await loadReferral(session, id);
   const actor = await authorize(session, "read", resource);
+  // This is the staff view (reason, log, owner, source). A parent's referral.read is for the
+  // outcome only, which they see through getMyChildrenOverview (src/server/db/parentView.ts).
+  if (actor.kind !== "platform" && actor.role === "parent") {
+    throw new ForbiddenError("read referral (staff view)");
+  }
   const today = await schoolToday(schoolId, now);
   const r = await prisma.referral.findUniqueOrThrow({
     where: { id },
     select: {
       ...listSelect,
       createdAt: true,
+      source: true,
+      sourceLabel: true,
       createdBy: { select: { user: { select: { name: true } } } },
       entries: {
         select: {
@@ -228,6 +432,8 @@ export async function getReferral(session: SessionContext, id: string, now = new
     overdue: overdue(r, today),
     ownerName: r.owner.user.name,
     createdBy: r.createdBy.user.name,
+    // Staff only: where it was started from (never shown to parents).
+    sourceLabel: r.source === "manual" ? null : r.sourceLabel,
     createdAt: r.createdAt,
     outcome: r.outcome,
     entries: r.entries.map((e) => ({

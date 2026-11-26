@@ -12,6 +12,8 @@ import { formatDate } from "@/lib/dates";
 import {
   APPOINTMENT_REASONS,
   APPOINTMENT_REASON_LABELS,
+  MEETING_ATTENDANCE,
+  MEETING_ATTENDANCE_LABELS,
   MESSAGE_MAX_LENGTH,
   NOTICE_AUDIENCES,
   NOTICE_AUDIENCE_LABELS,
@@ -27,6 +29,7 @@ import {
   decideAppointmentAction,
   publishConsentRequestAction,
   publishNoticeAction,
+  recordMeetingOutcomeAction,
   recordConsentAction,
   replyAction,
   rescheduleAppointmentAction,
@@ -415,5 +418,28 @@ export function CloseConversation({ id }: { id: string }) {
       value={id}
       label="Mark as dealt with"
     />
+  );
+}
+
+// After a confirmed meeting: did it take place, and a short note only staff see.
+export function MeetingOutcomeForm({ appointmentId }: { appointmentId: string }) {
+  return (
+    <ActionForm action={recordMeetingOutcomeAction} submitLabel="Save outcome">
+      <input type="hidden" name="appointmentId" value={appointmentId} />
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="text-sm font-medium">Did the meeting take place?</legend>
+        <div className="flex flex-wrap gap-4 text-sm">
+          {MEETING_ATTENDANCE.map((a) => (
+            <label key={a} className="flex items-center gap-2">
+              <input type="radio" name="attendance" value={a} required className="size-4" />
+              {MEETING_ATTENDANCE_LABELS[a]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <Field label="Note (staff only, optional)" htmlFor={`outcome-${appointmentId}`}>
+        <Input id={`outcome-${appointmentId}`} name="note" maxLength={500} />
+      </Field>
+    </ActionForm>
   );
 }

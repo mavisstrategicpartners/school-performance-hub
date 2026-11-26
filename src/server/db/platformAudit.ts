@@ -1,5 +1,6 @@
 import "server-only";
 
+import { csvCell } from "@/lib/csv";
 import { audit } from "@/server/audit";
 import type { SessionContext } from "@/server/auth/types";
 
@@ -24,18 +25,6 @@ export async function listPlatformAudit(session: SessionContext, take = 200) {
   authorizePlatform(session, "read", { type: "platform_audit" });
   return platformRows(Math.min(take, 500));
 }
-
-const csvCell = (value: unknown) => {
-  const text =
-    value === null || value === undefined
-      ? ""
-      : typeof value === "string"
-        ? value
-        : JSON.stringify(value);
-  // Quote everything; neutralise spreadsheet formulas (=, +, -, @) in user-controlled text.
-  const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
-  return `"${safe.replace(/"/g, '""')}"`;
-};
 
 const CSV_COLUMNS = [
   "createdAt",

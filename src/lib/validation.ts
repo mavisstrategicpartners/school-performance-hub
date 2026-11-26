@@ -300,11 +300,16 @@ export const missedWorkInput = z.object({
   dueDate: isoDate,
 });
 
+// Where a referral was started from (week 10). Always submitted by a person; the server re-checks
+// the source (src/server/db/referral.ts) and never trusts the label from the form.
+export const REFERRAL_SOURCES = ["manual", "risk", "verification", "pacing"] as const;
 export const referralInput = z.object({
-  learnerId: id,
+  learnerId: z.string().trim().min(1, "Choose the learner"),
   reason: z.string().trim().min(5, "Say briefly why you are referring this learner").max(1000),
   ownerMembershipId: z.string().trim().min(1, "Choose who owns the referral"),
   dueDate: isoDate,
+  source: z.enum(REFERRAL_SOURCES).default("manual"),
+  sourceRef: optionalId,
 });
 
 export const REFERRAL_ENTRY_KINDS = ["action", "evidence", "parent_contact"] as const;
@@ -435,6 +440,18 @@ export const appointmentDecisionInput = z.object({
 });
 
 export const rescheduleInput = z.object({ appointmentId: id, slotId: id });
+
+// After a confirmed meeting (week 10): did it take place, and a short staff-only note.
+export const MEETING_ATTENDANCE = ["attended", "no_show"] as const;
+export const MEETING_ATTENDANCE_LABELS: Record<(typeof MEETING_ATTENDANCE)[number], string> = {
+  attended: "Took place",
+  no_show: "Parent did not come",
+};
+export const meetingOutcomeInput = z.object({
+  appointmentId: id,
+  attendance: z.enum(MEETING_ATTENDANCE, { error: "Say whether the meeting took place" }),
+  note: optionalText(500),
+});
 
 // Bounded messaging: plain text, at most MESSAGE_MAX_LENGTH characters, no attachments.
 export const MESSAGE_MAX_LENGTH = 1000;
