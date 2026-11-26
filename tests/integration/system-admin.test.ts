@@ -53,7 +53,7 @@ import {
 const platformRows = (where: Record<string, unknown>) =>
   prisma.auditLog.findMany({
     where: { scope: "platform", ...where },
-    orderBy: { createdAt: "asc" },
+    orderBy: { seq: "asc" },
   });
 
 const tokenFrom = (url: string) => decodeURIComponent(url.match(/reset-password\/([^?]+)/)![1]);

@@ -13,7 +13,7 @@ import { prisma } from "./client";
 const platformRows = (take: number) =>
   prisma.auditLog.findMany({
     where: { scope: "platform" },
-    orderBy: { createdAt: "desc" },
+    orderBy: { seq: "desc" }, // insertion order: createdAt ties within a transaction
     take,
     include: {
       actor: { select: { name: true, email: true } },

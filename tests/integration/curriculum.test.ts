@@ -314,7 +314,7 @@ describe("HOD pacing dashboard and notes", () => {
     expect(ack.body).toBeNull();
     const actions = await prisma.auditLog.findMany({
       where: { resourceType: "PacingNote", resourceId: { in: [comment.id, ack.id] } },
-      orderBy: { createdAt: "asc" },
+      orderBy: { seq: "asc" },
     });
     expect(actions.map((a) => [a.action, a.actorUserId])).toEqual([
       ["pacing.comment", hod.session.user.id],

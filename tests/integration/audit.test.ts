@@ -482,3 +482,37 @@ describe("audit integrity", () => {
     await expect(listAuditLog(teacher.session)).rejects.toThrow(/FORBIDDEN/);
   });
 });
+
+// Week 10 hardening: Postgres now() is the transaction's start, so audit rows written in one
+// transaction share createdAt and can't be ordered by it. AuditLog.seq orders them.
+describe("audit order (AuditLog.seq)", () => {
+  it("rows from one transaction share createdAt but are strictly ordered by seq", async () => {
+    const { session, school } = await schoolWithAdmin("SEQ");
+    const actions = ["seq.first", "seq.second", "seq.third"];
+    await prisma.$transaction(async (tx) => {
+      for (const action of actions) {
+        await audit({ session, action, resource: { type: "SeqProbe" } }, tx);
+      }
+    });
+    const rows = await prisma.auditLog.findMany({
+      where: { schoolId: school.id, resourceType: "SeqProbe" },
+      orderBy: { seq: "asc" },
+      select: { action: true, createdAt: true, seq: true },
+    });
+    expect(rows.map((r) => r.action)).toEqual(actions);
+    // The problem seq solves: one transaction, one timestamp.
+    expect(new Set(rows.map((r) => r.createdAt.getTime())).size).toBe(1);
+    expect(rows[0].seq < rows[1].seq && rows[1].seq < rows[2].seq).toBe(true);
+  });
+
+  it("a later transaction always gets a higher seq, and the log viewer reads in that order", async () => {
+    const { session } = await schoolWithAdmin("SEQ2");
+    for (const action of ["seq.a", "seq.b"]) {
+      await prisma.$transaction((tx) =>
+        audit({ session, action, resource: { type: "SeqProbe" } }, tx),
+      );
+    }
+    const listed = (await listAuditLog(session, { resourceType: "SeqProbe" })).map((r) => r.action);
+    expect(listed).toEqual(["seq.b", "seq.a"]); // newest first
+  });
+});

@@ -47,7 +47,7 @@ const actionsSince = async (since: Date) =>
   (
     await prisma.auditLog.findMany({
       where: { schoolId: A.school.id, createdAt: { gte: since }, actorUserId: { not: null } },
-      orderBy: { createdAt: "asc" },
+      orderBy: { seq: "asc" },
       select: { action: true },
     })
   ).map((a) => a.action);

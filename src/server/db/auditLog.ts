@@ -69,7 +69,7 @@ export async function listAuditLog(
       scope: "school",
       ...(options.resourceType ? { resourceType: options.resourceType } : {}),
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: { seq: "desc" }, // insertion order: createdAt ties within a transaction
     take: Math.min(options.take ?? 100, 500),
     include: { actor: { select: { id: true, name: true, email: true } } },
   });

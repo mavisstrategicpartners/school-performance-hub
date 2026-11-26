@@ -51,7 +51,7 @@ const mid = (m: { session: { membershipId: string | null } }) => m.session.membe
 const auditRows = (resourceIds: string[]) =>
   prisma.auditLog.findMany({
     where: { schoolId: A.school.id, resourceId: { in: resourceIds } },
-    orderBy: { createdAt: "asc" },
+    orderBy: { seq: "asc" },
     select: { action: true, after: true, meta: true },
   });
 

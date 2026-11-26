@@ -152,7 +152,7 @@ describe("learner reports", () => {
     expect(c).toMatchObject({ status: "open", teacherMembershipId: mid(teacher) });
     const actions = await prisma.auditLog.findMany({
       where: { schoolId: A.school.id, resourceId: { in: [c.id, first.id, second.id] } },
-      orderBy: { createdAt: "asc" },
+      orderBy: { seq: "asc" },
       select: { action: true },
     });
     expect(actions.map((a) => a.action)).toEqual([
@@ -330,7 +330,7 @@ describe("verification", () => {
     });
     const rows = await prisma.auditLog.findMany({
       where: { schoolId: A.school.id, resourceId: { in: [p1.id, record.id] } },
-      orderBy: { createdAt: "asc" },
+      orderBy: { seq: "asc" },
       select: { action: true, meta: true },
     });
     expect(rows.map((r) => r.action)).toEqual([

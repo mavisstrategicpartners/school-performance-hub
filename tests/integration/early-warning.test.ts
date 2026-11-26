@@ -41,7 +41,7 @@ const actions = async (resourceIds: string[]) =>
   (
     await prisma.auditLog.findMany({
       where: { schoolId: A.school.id, resourceId: { in: resourceIds } },
-      orderBy: { createdAt: "asc" },
+      orderBy: { seq: "asc" },
       select: { action: true },
     })
   ).map((a) => a.action);

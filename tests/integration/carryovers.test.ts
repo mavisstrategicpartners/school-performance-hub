@@ -172,7 +172,7 @@ describe("overdue referral digest", () => {
     const audit = await prisma.auditLog.findMany({
       where: { schoolId: A.school.id, action: "referral.overdue_digest" },
       select: { meta: true },
-      orderBy: { createdAt: "asc" },
+      orderBy: { seq: "asc" },
     });
     const byDate = Object.fromEntries(
       audit.map((a) => {

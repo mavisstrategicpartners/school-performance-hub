@@ -425,7 +425,14 @@ model AuditLog {
   before       Json?
   after        Json?
   meta         Json?
-  createdAt    DateTime @default(now())
+  // The database clock, on purpose: Postgres sets it (dbgenerated), never the application, so the
+  // app can't back-date an audit row (see docs/audit-scorecard.md). Prisma's own now() default
+  // would be the app's clock. Postgres now() is the transaction's start, so rows written in one
+  // transaction share it: order by seq, not createdAt.
+  createdAt    DateTime @default(dbgenerated("now()"))
+  // Monotonic insertion order (a Postgres sequence): within one transaction, and between
+  // transactions that run one after another, a later row always has a higher seq.
+  seq          BigInt   @unique @default(autoincrement())
 
   school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   actor  User?   @relation(fields: [actorUserId], references: [id], onDelete: Restrict)

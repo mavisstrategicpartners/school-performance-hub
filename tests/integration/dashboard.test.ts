@@ -263,7 +263,7 @@ describe("CSV export", () => {
     expect(row).toContain('"Ama Fictional","9A"');
     const audit = await prisma.auditLog.findFirstOrThrow({
       where: { schoolId: A.school.id, action: "dashboard.export" },
-      orderBy: { createdAt: "desc" },
+      orderBy: { seq: "desc" },
     });
     expect(audit).toMatchObject({
       actorUserId: principal.session.user.id,

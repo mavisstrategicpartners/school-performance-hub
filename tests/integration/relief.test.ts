@@ -105,7 +105,7 @@ describe("staff status", () => {
     expect(duty.id).toBe(leave.id);
     const rows = await prisma.auditLog.findMany({
       where: { resourceType: "StaffStatus", resourceId: leave.id },
-      orderBy: { createdAt: "asc" },
+      orderBy: { seq: "asc" },
     });
     expect(rows.map((r) => r.action)).toEqual(["staffStatus.create", "staffStatus.update"]);
     // Back to leave for the rest of the file.
@@ -227,7 +227,7 @@ describe("assigning and confirming relief", () => {
 
     const actions = await prisma.auditLog.findMany({
       where: { resourceType: "ReliefAssignment", resourceId: relief.id },
-      orderBy: { createdAt: "asc" },
+      orderBy: { seq: "asc" },
     });
     expect(actions.map((a) => a.action)).toEqual(["relief.assign", "relief.confirm"]);
   });
