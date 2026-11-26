@@ -40,9 +40,14 @@ const resourceOf = (schoolId: string, facts: Facts, ownerMembershipId?: string) 
 const overdue = (r: { status: string; dueDate: Date }, today: string) =>
   r.status === "open" && isoDate(r.dueDate) < today;
 
-// Staff who can own a referral, for the "owner" picker.
+// Staff who can own a referral, for the "owner" picker. Only for people who start referrals
+// (Teacher, HOD, Principal): it is a staff list, which parents and learners never see.
 export async function listReferralOwners(session: SessionContext) {
   const { schoolId } = tenant(session);
+  const actor = await loadActor(session);
+  if (actor.kind === "platform" || !(OWNER_ROLES as readonly string[]).includes(actor.role)) {
+    throw new ForbiddenError("read referral owners");
+  }
   const members = await prisma.membership.findMany({
     where: { schoolId, status: "active", role: { in: [...OWNER_ROLES] } },
     select: { id: true, role: true, user: { select: { name: true } } },

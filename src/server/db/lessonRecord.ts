@@ -3,6 +3,7 @@ import "server-only";
 import type { z } from "zod";
 
 import { dbDate, isoDate, localDate, termWeek, weekdayOf } from "@/lib/dates";
+import type { Role } from "@/lib/roles";
 import { lessonRecordInput } from "@/lib/validation";
 import { audit } from "@/server/audit";
 import type { SessionContext } from "@/server/auth/types";
@@ -14,6 +15,8 @@ import { ForbiddenError, NotFoundError, tenant } from "./tenant";
 export class LessonRuleError extends Error {}
 
 // "Today" is always the school's calendar date (School.timezone), never the server's.
+const TEACHING_ROLES: readonly Role[] = ["teacher", "hod", "principal"];
+
 export async function schoolToday(schoolId: string, now: Date) {
   const { timezone } = await prisma.school.findUniqueOrThrow({
     where: { id: schoolId },
@@ -40,6 +43,10 @@ export async function getTodaysLessons(session: SessionContext, now = new Date()
   const { schoolId } = tenant(session);
   const membershipId = session.membershipId;
   if (!membershipId) throw new ForbiddenError("no membership in this school");
+  // The teaching view only: a parent, learner or the Admin gets nothing, not even the term.
+  if (!session.role || !TEACHING_ROLES.includes(session.role)) {
+    throw new ForbiddenError("read todays lessons");
+  }
 
   const date = await schoolToday(schoolId, now);
   const day = weekdayOf(date);
