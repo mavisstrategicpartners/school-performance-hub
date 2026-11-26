@@ -334,6 +334,45 @@ resets are user-global auth events and are not written to a school's audit log.
 - **Seed:** three notices (marked as already emailed), one Grade 10 consent form, and meeting
   slots on the next two weekdays for `teacher-1` and `hod-1`.
 
+## Closing the accountability loop (week 10)
+
+Scorecard and evidence: [audit-scorecard.md](audit-scorecard.md). MSP demo:
+[msp-demo-script.md](msp-demo-script.md). The whole loop is one test:
+`tests/integration/accountability-loop.test.ts`.
+
+- **Exceptions dashboard** (`src/server/db/dashboard.ts`): `/principal` (whole school) and `/hod`
+  (own departments) are home pages listing curriculum delays (red pacing), uncovered classes today,
+  open verifications (report counts, never reporters), overdue referrals and pending appointments.
+  Each list is built by the module that owns it, so it keeps that module's permission rule
+  (pending appointments: the Principal all, an HOD their own, per matrix v1.0). Trends for the last
+  4 weeks are counts only; "active users" means anyone with an audit row that week. An HOD heading
+  no department, or a school with no departments, gets an empty state, not "forbidden".
+- **CSV export** (`/teacher/exceptions/export/[list]`): `dashboard.export`; the audit row is
+  written before any data leaves. Cells are formula-safe (`src/lib/csv.ts`, shared with the
+  platform audit export).
+- **Detection → action** (`getReferralDraft`, `/teacher/referrals/new`): "Start a referral" links
+  from a red learner (risk list), an upheld missed-lesson report (verification queue) and red
+  pacing (dashboard) open a pre-filled form. A referral is about one learner, so for a class-level
+  source the person picks the learner from that class. **Nothing is created until a person
+  submits**; upholding a report never creates one. `Referral.source/sourceRef/sourceLabel` record
+  where it came from (migration `20261123090000_referral_source`, CHECK-constrained), re-checked
+  on submit (same school, visible to the person, upheld, learner in the class); staff see "Started
+  from: …"; the audit row carries the source.
+- **Parent visibility** (`src/server/db/parentView.ts`): on the parent home, each linked child's
+  attendance this term and their referrals' status, dates and outcome once closed (referral.read
+  for parents is "outcome only"). The query selects only those fields. `getReferral` (the staff
+  view: reason, log, owner, source) refuses parents at the data layer.
+- **Emails** (`src/server/db/notify.ts`, same dispatcher): relief assignments
+  (`ReliefAssignment.notifiedStatus`: assigned → relief teacher and Admin office; confirmed →
+  relief teacher; a declined assignment is deleted, so never emailed) and a daily overdue-referral
+  digest (claims a `NotificationDigest` row per school and date; office hours only; owners and the
+  Principal; counts only).
+- **Meeting outcomes**: after a confirmed meeting starts, its staff member records attended /
+  no-show and a staff-only note, once (`appointment.outcome`; CHECK in migration
+  `20261126090000_week10_carryovers`). The parent sees whether it took place.
+- **Next.js 16.4.6** (from 16.4.3): seven moderate advisories, mostly cache disclosure/poisoning in
+  `use cache` and Cache Components, which this app uses.
+
 ## System administration (G-21–G-27)
 
 > **MVP expansion note:** system_admin is a deliberate MVP expansion beyond the MVP Development
