@@ -43,14 +43,14 @@ const id = {} as Record<string, string>;
 const MONDAY = new Date("2027-02-08T09:00:00Z");
 const NEXT_MONDAY = new Date("2027-02-15T09:00:00Z");
 const mid = (m: { session: { membershipId: string | null } }) => m.session.membershipId!;
-const actionsSince = async (since: Date) =>
-  (
-    await prisma.auditLog.findMany({
-      where: { schoolId: A.school.id, createdAt: { gte: since }, actorUserId: { not: null } },
-      orderBy: { seq: "asc" },
-      select: { action: true },
-    })
-  ).map((a) => a.action);
+// Every audit row this school wrote after `afterSeq`, in insertion order (AuditLog.seq: rows from
+// one transaction share createdAt, so createdAt can't order them).
+const auditSince = (afterSeq: bigint) =>
+  prisma.auditLog.findMany({
+    where: { schoolId: A.school.id, seq: { gt: afterSeq } },
+    orderBy: { seq: "asc" },
+    select: { action: true, actorUserId: true, resourceId: true, after: true, meta: true },
+  });
 
 beforeAll(async () => {
   A = await schoolWithAdmin("LOOP");
@@ -127,7 +127,15 @@ beforeAll(async () => {
 });
 
 describe("the accountability loop, end to end", () => {
-  const start = new Date();
+  // The audit log's position before the loop starts (after the fixture's own setup rows).
+  let startSeq = BigInt(0);
+  beforeAll(async () => {
+    const last = await prisma.auditLog.aggregate({
+      where: { schoolId: A.school.id },
+      _max: { seq: true },
+    });
+    startSeq = last._max.seq ?? BigInt(0);
+  });
 
   it("1. the teacher marks today's lesson", async () => {
     const today = await getTodaysLessons(teacher.session, MONDAY);
@@ -229,36 +237,37 @@ describe("the accountability loop, end to end", () => {
     expect((await getExceptions(principal.session, NEXT_MONDAY)).referrals).toEqual([]);
   });
 
-  it("8. every step is in the audit log, in order", async () => {
-    expect(await actionsSince(start)).toEqual(
-      expect.arrayContaining([
-        "lessonRecord.create",
-        "pacing.comment",
-        "missedLessonReport.create",
-        "missedLessonCase.respond",
-        "missedLessonCase.uphold",
-        "referral.create",
-        "dashboard.export",
-        "referral.close",
-      ]),
-    );
-    const order = (await actionsSince(start)).filter((a) =>
-      [
-        "lessonRecord.create",
-        "missedLessonCase.uphold",
-        "referral.create",
-        "dashboard.export",
-        "referral.close",
-      ].includes(a),
-    );
-    // The upheld decision writes the missed lesson's record ("not done") before the decision itself.
-    expect(order).toEqual([
-      "lessonRecord.create",
-      "lessonRecord.create",
-      "missedLessonCase.uphold",
-      "referral.create",
-      "dashboard.export",
-      "referral.close",
+  it("8. the full audit log of the loop, exactly, in order, with who did each step", async () => {
+    const rows = await auditSince(startSeq);
+    const by = (m: Member | { session: { user: { id: string } } }) => m.session.user.id;
+    // Every row the loop wrote and nothing else: [action, who].
+    expect(rows.map((r) => [r.action, r.actorUserId])).toEqual([
+      ["lessonRecord.create", by(teacher)], // 1. the teacher marks Period 1
+      ["pacing.comment", by(hod)], // 2. the HOD comments on red pacing
+      ["missedLessonCase.open", by(ama)], // 3. the first report opens a case…
+      ["missedLessonReport.create", by(ama)], //   …and the report itself
+      ["missedLessonCase.respond", by(teacher)], // 4. the teacher responds
+      ["lessonRecord.create", by(hod)], //   upholding records Period 2 as not done…
+      ["missedLessonCase.uphold", by(hod)], //   …then the decision itself
+      ["referral.create", by(hod)], // 5. the HOD starts the referral
+      ["dashboard.export", by(principal)], // 6. the Principal exports the overdue list
+      ["referral.close", by(teacher)], // 7. the owner closes it
     ]);
+    // Who picked whom: the HOD chose Ama, from the verified report, owned by the teacher.
+    const created = rows.find((r) => r.action === "referral.create")!;
+    expect(created.after).toMatchObject({
+      learnerId: id.ama,
+      ownerMembershipId: mid(teacher),
+      createdByMembershipId: mid(hod),
+      source: "verification",
+      sourceRef: id.case,
+    });
+    expect(created.meta).toMatchObject({ source: "verification", sourceRef: id.case });
+    // The export is itself audited, with what was exported.
+    expect(rows.find((r) => r.action === "dashboard.export")!.meta).toMatchObject({
+      list: "referrals",
+      rows: 1,
+      scope: "school",
+    });
   });
 });
