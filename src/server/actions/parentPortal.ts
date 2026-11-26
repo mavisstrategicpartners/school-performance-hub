@@ -15,6 +15,7 @@ import {
   cancelAppointment,
   createSlot,
   decideAppointment,
+  recordMeetingOutcome,
   rescheduleAppointment,
 } from "@/server/db/appointment";
 import {
@@ -250,5 +251,17 @@ export async function closeConversationAction(_: FormState, fd: FormData): Promi
   return run(async () => {
     await closeConversation(s, text(fd, "conversationId"));
     return "Conversation closed. The parent can write again if they need to.";
+  });
+}
+
+export async function recordMeetingOutcomeAction(_: FormState, fd: FormData): Promise<FormState> {
+  const s = await session();
+  return run(async () => {
+    await recordMeetingOutcome(s, {
+      appointmentId: text(fd, "appointmentId"),
+      attendance: text(fd, "attendance") as "attended",
+      note: text(fd, "note"),
+    });
+    return "Outcome recorded.";
   });
 }

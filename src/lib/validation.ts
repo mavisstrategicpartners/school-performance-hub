@@ -441,6 +441,18 @@ export const appointmentDecisionInput = z.object({
 
 export const rescheduleInput = z.object({ appointmentId: id, slotId: id });
 
+// After a confirmed meeting (week 10): did it take place, and a short staff-only note.
+export const MEETING_ATTENDANCE = ["attended", "no_show"] as const;
+export const MEETING_ATTENDANCE_LABELS: Record<(typeof MEETING_ATTENDANCE)[number], string> = {
+  attended: "Took place",
+  no_show: "Parent did not come",
+};
+export const meetingOutcomeInput = z.object({
+  appointmentId: id,
+  attendance: z.enum(MEETING_ATTENDANCE, { error: "Say whether the meeting took place" }),
+  note: optionalText(500),
+});
+
 // Bounded messaging: plain text, at most MESSAGE_MAX_LENGTH characters, no attachments.
 export const MESSAGE_MAX_LENGTH = 1000;
 const messageBody = z

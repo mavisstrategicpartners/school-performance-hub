@@ -261,6 +261,7 @@ export async function createReferral(
         source: src.source,
         sourceRef: src.sourceRef,
         sourceLabel: src.label,
+        createdAt: now, // the same clock as the due-date check (parents see the date opened)
       },
     });
     await audit(
@@ -393,6 +394,11 @@ async function loadReferral(session: SessionContext, id: string) {
 export async function getReferral(session: SessionContext, id: string, now = new Date()) {
   const { schoolId, resource } = await loadReferral(session, id);
   const actor = await authorize(session, "read", resource);
+  // This is the staff view (reason, log, owner, source). A parent's referral.read is for the
+  // outcome only, which they see through getMyChildrenOverview (src/server/db/parentView.ts).
+  if (actor.kind !== "platform" && actor.role === "parent") {
+    throw new ForbiddenError("read referral (staff view)");
+  }
   const today = await schoolToday(schoolId, now);
   const r = await prisma.referral.findUniqueOrThrow({
     where: { id },

@@ -2,11 +2,12 @@ import "server-only";
 
 import type { z } from "zod";
 
-import { dbDate, isoDate, localDate, localTime } from "@/lib/dates";
+import { addDays, dbDate, isoDate, localDate, localTime } from "@/lib/dates";
 import {
   appointmentDecisionInput,
   appointmentInput,
   consultationSlotInput,
+  meetingOutcomeInput,
   rescheduleInput,
 } from "@/lib/validation";
 import { audit } from "@/server/audit";
@@ -26,7 +27,8 @@ export class AppointmentRuleError extends Error {}
 //   read                   the staff member, the booking parent's family, the Principal
 // One live (requested or confirmed) appointment per slot: checked here and by a partial unique
 // index. A reschedule cancels the old appointment and books the new slot in one transaction.
-// Emails go out from the dispatcher (src/server/notify.ts), never from here.
+// After a confirmed meeting, its staff member records whether it took place and a short note.
+// Emails go out from the dispatcher (src/server/db/notify.ts), never from here.
 
 const LIVE = ["requested", "confirmed"] as const;
 
@@ -543,10 +545,18 @@ export async function listMyAppointments(session: SessionContext, now = new Date
     where: {
       schoolId,
       parentMembershipId: session.membershipId!,
-      slot: { date: { gte: dbDate(clock.date) } },
+      // Upcoming, and the last OUTCOME_DAYS days' meetings whose outcome has been recorded.
+      OR: [
+        { slot: { date: { gte: dbDate(clock.date) } } },
+        {
+          attendance: { not: null },
+          slot: { date: { gte: dbDate(addDays(clock.date, -OUTCOME_DAYS)) } },
+        },
+      ],
     },
     select: {
       ...appointmentView,
+      attendance: true, // the parent sees whether it took place; the note is staff-only
       slot: { select: slotView },
     },
     orderBy: [{ slot: { date: "asc" } }, { slot: { startTime: "asc" } }],
@@ -565,7 +575,8 @@ export async function listMyAppointments(session: SessionContext, now = new Date
   });
   return rows
     .map((a) => {
-      const live = (LIVE as readonly string[]).includes(a.status);
+      const live =
+        (LIVE as readonly string[]).includes(a.status) && isoDate(a.slot.date) >= clock.date;
       return {
         id: a.id,
         status: a.status,
@@ -573,6 +584,7 @@ export async function listMyAppointments(session: SessionContext, now = new Date
         note: a.note,
         learnerName: `${a.learner.firstName} ${a.learner.lastName}`,
         rescheduled: !!a.rescheduledFromId,
+        attendance: a.attendance,
         slot: shapeSlot(a.slot),
         alternatives: live
           ? free.filter((s) => s.staffMembershipId === a.slot.staffMembershipId).map(shapeSlot)
@@ -587,3 +599,90 @@ export async function listMyAppointments(session: SessionContext, now = new Date
 }
 
 export type MyAppointment = Awaited<ReturnType<typeof listMyAppointments>>[number];
+
+// ─── After the meeting (week 10) ───────────────────────────
+
+/** Recent meetings stay on the staff member's list for recording an outcome this many days. */
+export const OUTCOME_DAYS = 14;
+
+// The staff member's confirmed meetings that have started, from the last OUTCOME_DAYS days, with
+// what was recorded: whether it took place and a short staff-only note.
+export async function listMyRecentMeetings(session: SessionContext, now = new Date()) {
+  const { schoolId } = tenant(session);
+  const staffMembershipId = session.membershipId ?? "";
+  await authorize(session, "read", { type: "consultationSlot", staffMembershipId });
+  const clock = await schoolClock(schoolId, now);
+  const rows = await prisma.appointment.findMany({
+    where: {
+      schoolId,
+      status: "confirmed",
+      slot: {
+        staffMembershipId,
+        date: { gte: dbDate(addDays(clock.date, -OUTCOME_DAYS)), lte: dbDate(clock.date) },
+      },
+    },
+    select: {
+      ...appointmentView,
+      attendance: true,
+      outcomeNote: true,
+      slot: { select: slotView },
+    },
+    orderBy: [{ slot: { date: "desc" } }, { slot: { startTime: "desc" } }],
+  });
+  return rows
+    .filter((a) => {
+      const date = isoDate(a.slot.date);
+      return date < clock.date || a.slot.startTime <= clock.time; // started
+    })
+    .map((a) => ({
+      id: a.id,
+      reason: a.reason,
+      learnerName: `${a.learner.firstName} ${a.learner.lastName}`,
+      className: a.learner.class.name,
+      parentName: a.parent.user.name,
+      slot: shapeSlot(a.slot),
+      attendance: a.attendance,
+      outcomeNote: a.outcomeNote,
+    }));
+}
+
+export type RecentMeeting = Awaited<ReturnType<typeof listMyRecentMeetings>>[number];
+
+// The staff member records whether a confirmed meeting took place (attended / no-show) and a short
+// note, once it has started. Recorded once; audited.
+export async function recordMeetingOutcome(
+  session: SessionContext,
+  input: z.input<typeof meetingOutcomeInput>,
+  now = new Date(),
+) {
+  const data = meetingOutcomeInput.parse(input);
+  const { schoolId, appointment, resource } = await loadAppointment(session, data.appointmentId);
+  await authorize(session, "approve", resource); // the staff member whose meeting it is
+  if (appointment.status !== "confirmed") {
+    throw new AppointmentRuleError("Only a confirmed meeting has an outcome.");
+  }
+  const clock = await schoolClock(schoolId, now);
+  const date = isoDate(appointment.slot.date);
+  if (date > clock.date || (date === clock.date && appointment.slot.startTime > clock.time)) {
+    throw new AppointmentRuleError("Record the outcome once the meeting has started.");
+  }
+  return prisma.$transaction(async (tx) => {
+    const before = await tx.appointment.findUniqueOrThrow({ where: { id: appointment.id } });
+    if (before.attendance) throw new AppointmentRuleError("The outcome is already recorded.");
+    const after = await tx.appointment.update({
+      where: { id: before.id },
+      data: { attendance: data.attendance, outcomeNote: data.note, outcomeRecordedAt: now },
+    });
+    await audit(
+      {
+        session,
+        action: "appointment.outcome",
+        resource: { type: "Appointment", id: after.id },
+        before,
+        after,
+      },
+      tx,
+    );
+    return after;
+  });
+}
