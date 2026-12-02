@@ -185,7 +185,7 @@ test("support mode: enter for one school, view a page, exit; audit rows record e
     meta: Record<string, unknown>;
   }>(
     `SELECT action, "schoolId", "resourceId", meta FROM "AuditLog"
-      WHERE scope = 'platform' AND meta->>'sessionId' = $1 ORDER BY "createdAt"`,
+      WHERE scope = 'platform' AND meta->>'sessionId' = $1 ORDER BY seq`,
     [session.id],
   );
   const actions = rows.map((r) => r.action);

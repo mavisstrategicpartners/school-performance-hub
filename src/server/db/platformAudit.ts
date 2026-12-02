@@ -1,6 +1,7 @@
 import "server-only";
 
 import { csvCell } from "@/lib/csv";
+import { formatAuditTime } from "@/lib/dates";
 import { audit } from "@/server/audit";
 import type { SessionContext } from "@/server/auth/types";
 
@@ -53,7 +54,7 @@ export async function exportPlatformAuditCsv(session: SessionContext) {
   );
   const lines = rows.map((r) =>
     [
-      r.createdAt.toISOString(),
+      formatAuditTime(r.createdAt, { seconds: true }), // stored in UTC, exported in SAST
       r.action,
       r.actor ? `${r.actor.name} <${r.actor.email}>` : "system",
       r.school?.name ?? "",

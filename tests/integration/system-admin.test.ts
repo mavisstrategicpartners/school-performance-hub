@@ -536,6 +536,8 @@ describe("platform audit log", () => {
     const csv = await exportPlatformAuditCsv(sys);
     expect(csv.split("\r\n")[0]).toBe("createdAt,action,actor,school,resourceType,resourceId,meta");
     expect(csv).toContain("school_create");
+    // Times in school time, always labelled: "2026-11-26 14:00:05 SAST".
+    expect(csv.split("\r\n")[1]).toMatch(/^"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} SAST",/);
     expect(
       await platformRows({ action: "platform_audit_export", actorUserId: sys.user.id }),
     ).toHaveLength(1);
